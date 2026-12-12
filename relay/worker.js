@@ -12,8 +12,8 @@
 
 const CACHE_SECONDS = 4;
 const UPSTREAMS = [
-  ["adsb.lol", (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}`],
-  ["adsb.fi", (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`],
+  { src: "adsb.lol", url: (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}` },
+  { src: "adsb.fi", url: (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}` },
 ];
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 
@@ -52,7 +52,7 @@ export default {
     const headers = { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" };
     if (hit) return new Response(hit.body, { headers: { ...headers, "X-Relay-Cache": "hit" } });
 
-    for (const [src, url] of UPSTREAMS) {
+    for (const { src, url } of UPSTREAMS) {
       try {
         const res = await fetch(url(la, lo, rad), { headers: { "User-Agent": "pixel-flight-radar-relay" } });
         if (!res.ok) continue;
