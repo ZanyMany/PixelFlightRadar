@@ -6,7 +6,8 @@ Files published on the `data` branch (one amended commit, force-pushed):
   live.json    {"v":2, "now":<unix s>, "every":<s>, "ac":[row, ...]}
                row = [hex, callsign, type, registration, lat, lon, alt_ft (-1 = on ground),
                       ground_speed_kt, track_deg, vertical_rate_fpm, position_time,
-                      category, route]
+                      category, route, emergency]
+               emergency is adsb.lol's emergency status (e.g. "general", "nordo") or "".
                route is "ORG-DST" (IATA) only when adsb.lol's route database has a plausible
                route for the callsign at the aircraft's position, otherwise "".
   trails.json  {"now":<unix s>, "tr":{hex:[t0, lat0, lon0, dt, dlat, dlon, ...]}}
@@ -17,7 +18,7 @@ Files published on the `data` branch (one amended commit, force-pushed):
 
 Only on the main branch (or with PUBLISH=1) is anything pushed; otherwise: the files are written to out/.
 """
-import json, math, os, re, subprocess, time, urllib.request
+import json, math, os, re, subprocess, time, urllib.error, urllib.request
 
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", "540"))
 EVERY = int(os.environ.get("EVERY", "60"))
@@ -34,7 +35,7 @@ TRAIL_MAX = 20            # points per aircraft
 ROUTE_TTL = 6 * 3600      # re-check a callsign's route after this long
 ROUTE_MISS_TTL = 2 * 3600
 ROUTE_BATCH = 100
-ROUTE_PER_CYCLE = 400     # at most this many callsigns looked up per cycle
+ROUTE_PER_CYCLE = 300     # at most this many callsigns looked up per cycle
 AIRLINE_CS = re.compile(r"^[A-Z]{3}[0-9][0-9A-Z]{0,4}$")
 
 cfg = json.load(open("config.json"))
@@ -44,7 +45,15 @@ trails = {}   # hex -> [[ts, lat, lon], ...]
 routes = {}   # callsign -> [route, looked_up]
 
 
+class RateLimited(Exception):
+    def __init__(self, wait):
+        super().__init__(f"rate limited (retry after {wait:.0f}s)")
+        self.wait = wait
+
+
 def http_json(url, body=None, headers=None, timeout=25, tries=2):
+    """GET (or POST JSON) and parse JSON. Retries network errors once; never retries a 429
+    immediately, it raises RateLimited so the caller can slow down."""
     h = dict(UA)
     h.update(headers or {})
     data = None
@@ -55,10 +64,24 @@ def http_json(url, body=None, headers=None, timeout=25, tries=2):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=timeout) as r:
-                return json.load(r)
-        except Exception as e:  # network error, HTTP error or bad JSON
+                raw = r.read()
+            try:
+                return json.loads(raw)
+            except ValueError:
+                raise ValueError(f"not JSON ({len(raw)} bytes): {raw[:120]!r}")
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                try:
+                    wait = float(e.headers.get("Retry-After") or 10)
+                except ValueError:
+                    wait = 10
+                raise RateLimited(min(60, max(2, wait)))
             last = e
-            time.sleep(1.5 * (i + 1))
+            if 400 <= e.code < 500:
+                break
+        except Exception as e:  # network error or bad JSON
+            last = e
+        time.sleep(1.5 * (i + 1))
     raise last
 
 
@@ -90,14 +113,29 @@ def load_previous():
     print(f"carried over {len(trails)} trails, {len(routes)} cached routes")
 
 
+GAP_MIN, GAP_MAX = 1.0, 6.0
+gap = GAP_MIN             # seconds between requests to adsb.lol, adapted to rate limiting
+previous = {}             # hex -> row from the last published snapshot
+
+
 def grab():
-    planes, newest = {}, 0
+    global gap
+    planes, newest, failed = {}, 0, []
     for name, lat, lon in cfg["points"]:
         try:
             d = http_json(f"https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}")
+            gap = max(GAP_MIN, gap * 0.9)
+        except RateLimited as e:
+            failed.append(name)
+            gap = min(GAP_MAX, gap * 1.6)
+            time.sleep(e.wait)
+            continue
         except Exception as e:
+            failed.append(name)
             print(f"{name}: {e}")
             continue
+        finally:
+            time.sleep(gap)
         now = (d.get("now") or time.time() * 1000) / 1000
         newest = max(newest, now)
         for a in d.get("ac", []):
@@ -115,6 +153,7 @@ def grab():
                 alt = -1
             elif not isinstance(alt, (int, float)):
                 alt = 0
+            emer = a.get("emergency")
             trk = a.get("track", a.get("true_heading", a.get("mag_heading")))
             rate = a.get("baro_rate", a.get("geom_rate"))
             planes[h] = [
@@ -131,9 +170,20 @@ def grab():
                 ts,
                 a.get("category", "") or "",
                 "",
+                emer if emer not in ("none", None) else "",
             ]
-        time.sleep(0.4)
-    return {"v": 2, "now": round(newest or time.time(), 1), "every": EVERY, "ac": list(planes.values())}
+    snap_now = round(newest or time.time(), 1)
+    carried = 0
+    if failed:
+        # Regions that failed this cycle: keep aircraft from the previous snapshot whose last
+        # reported position is still recent. Their original position time is kept, so the map
+        # knows exactly how old each position is.
+        for h, row in previous.items():
+            if h not in planes and snap_now - row[10] <= 150:
+                planes[h] = row
+                carried += 1
+        print(f"{len(failed)} regions failed ({', '.join(failed)}); carried {carried} recent aircraft; gap {gap:.1f}s")
+    return {"v": 2, "now": snap_now, "every": EVERY, "ac": list(planes.values())}
 
 
 def dist_nm(a, b):
@@ -173,6 +223,9 @@ def lookup_routes(data):
         batch = want[i:i + ROUTE_BATCH]
         try:
             res = http_json("https://api.adsb.lol/api/0/routeset", body={"planes": batch}, timeout=30, tries=1)
+        except RateLimited as e:
+            print("routeset:", e)
+            break
         except Exception as e:
             print("routeset:", e)
             break
@@ -188,13 +241,15 @@ def lookup_routes(data):
             route = got.get(p["callsign"], "")
             routes[p["callsign"]] = [route, round(now)]
             found += bool(route)
-        time.sleep(0.5)
+        time.sleep(2)
     for k in [k for k, v in routes.items() if now - v[1] > 86400]:
         del routes[k]
     for row in data["ac"]:
         c = routes.get(row[1])
         if c and c[0]:
             row[12] = c[0]
+        elif row[12] and not c:
+            row[12] = ""
     return len(want), found
 
 
@@ -267,6 +322,8 @@ def main():
                 asked, found = 0, 0
                 print("routes failed:", e)
             tr = update_trails(data)
+            previous.clear()
+            previous.update({row[0]: row for row in data["ac"]})
             try:
                 publish({"live.json": data, "trails.json": tr, "routes.json": routes})
                 n_routes = sum(1 for r in data["ac"] if r[12])
