@@ -192,7 +192,8 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
   <div class="pane" data-pane="amb">
     <div id="optsA"></div>
     <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
-    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL), published about once a minute by a GitHub Action. Routes, where shown for live aircraft, come from the adsb.lol route database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports.</div>
+    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL), published about once a minute by a GitHub Action. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports.</div>
+    <div class="about" id="ver"></div>
   </div>
 </div>
 
@@ -219,6 +220,8 @@ const PAL={
 };
 
 /* ================= settings ================= */
+// Build identifier shown in Settings › Ambient. Bump on each release.
+const VERSION='2.0.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null};
@@ -918,7 +921,7 @@ function card(){
  if(selP&&selP.live){const q=selP;
   cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(q.cs)}<span class="tag" id="cT">LIVE</span>${q.emer?`<span class="tag warn">EMERGENCY ${esc(q.emer.toUpperCase())}</span>`:''}</div>
   <div class="k2">${esc([q.aln,typeLine(q),q.reg&&q.reg!==q.cs?q.reg:''].filter(Boolean).join(' · ')||'Aircraft '+q.id.toUpperCase())}</div>
-  ${q.o&&q.d?`<div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div><div class="fine">Route from the adsb.lol route database; it may be wrong.</div>`:''}
+  ${q.o&&q.d?`<div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div><div class="fine">Route from the VRS callsign database; it may be wrong.</div>`:''}
   ${valsHTML}<div class="fine" id="cF"></div>
   <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button></div>`}
  else if(selP){const q=selP;
@@ -1130,6 +1133,7 @@ function setAmbient(on){S.ambient=on?1:0;save();document.body.classList.toggle('
 function showHelp(on){$('help').hidden=!on}
 $('help').addEventListener('click',e=>{if(e.target.id==='help'||e.target.closest('[data-close]'))showHelp(false)});
 const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
+$('ver').textContent=`Version ${VERSION} · build ${BUILD}`;
 $('keys').innerHTML=KEYS.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('');
 let hideUI=false;
 addEventListener('keydown',e=>{
