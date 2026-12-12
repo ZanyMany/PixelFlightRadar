@@ -173,7 +173,9 @@ def grab():
                 planes[h] = row
                 carried += 1
         print(f"{len(failed)} regions failed ({', '.join(failed)}); carried {carried} recent aircraft; gap {gap:.1f}s")
-    return {"v": 2, "now": snap_now, "every": EVERY, "ac": list(planes.values())}
+    # "every" tells the page when to expect the next snapshot: the real cycle length, which
+    # is longer than EVERY when polling all areas takes longer than that.
+    return {"v": 2, "now": snap_now, "every": max(EVERY, round(last_cycle)), "ac": list(planes.values())}
 
 
 def dist_nm(a, b):
@@ -379,7 +381,11 @@ def publish(files):
     run("git", "push", "-q", "-f", remote, "data")
 
 
+last_cycle = 0.0
+
+
 def main():
+    global last_cycle
     load_previous()
     load_route_data()
     start = time.time()
@@ -403,6 +409,7 @@ def main():
                       f"{len(tr['tr'])} trails in {time.time() - t0:.0f}s")
             except subprocess.CalledProcessError as e:
                 print("push failed:", e.stderr.decode()[-400:])
+        last_cycle = time.time() - t0
         if time.time() - start + EVERY > RUN_SECONDS:
             break
         time.sleep(max(5, EVERY - (time.time() - t0)))

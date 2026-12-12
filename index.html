@@ -221,7 +221,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.0.0',BUILD='2026-12-12';
+const VERSION='2.0.1',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null};
@@ -437,6 +437,21 @@ function pulse(A){if(motion())pulses.push({A,t0:performance.now()});if(pulses.le
 /* ================= live data ================= */
 // adsb.lol snapshots, published to the data branch by .github/workflows/live-data.yml
 const DATA=(()=>{const h=location.hostname;if(h.endsWith('.github.io')){const o=h.split('.')[0];const r=location.pathname.split('/').filter(Boolean)[0]||h;return `https://raw.githubusercontent.com/${o}/${r}/data/`}if(h==='localhost'||h==='127.0.0.1')return'out/';return'https://raw.githubusercontent.com/ZanyMany/pixelflightradar/data/'})();
+// raw.githubusercontent.com caches files for up to 5 minutes, which would make every
+// snapshot look minutes older than it is. GitHub's API serves the data branch fresh (with
+// CORS), so read through it first. Unchanged files come back as 304 and don't count
+// against the API's per-visitor limit (60 requests an hour); if that limit is hit, use
+// the raw URL for a while.
+const API=(()=>{const m=DATA.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/data\/$/);return m?`https://api.github.com/repos/${m[1]}/${m[2]}/contents/`:null})();
+let apiOff=0;
+async function getData(name,signal){
+ if(API&&performance.now()>apiOff){
+  try{const r=await fetch(API+name+'?ref=data',{headers:{Accept:'application/vnd.github.raw'},cache:'no-cache',signal});
+   if(r.ok)return r;
+   if(r.status===403||r.status===429)apiOff=performance.now()+15*60e3;else if(r.status!==404)apiOff=performance.now()+120e3;
+  }catch(e){if(e&&e.name==='AbortError')throw e;apiOff=performance.now()+120e3}
+ }
+ return fetch(DATA+name+'?t='+Date.now(),{cache:'no-store',signal})}
 const FEED={now:0,every:60,fetched:0,err:0,same:0,next:0,busy:false,skew:0,count:0,lastErr:'',t0:performance.now(),trails:false};
 const liveMap=new Map();let livePl=[];
 const nowS=()=>Date.now()/1000+FEED.skew;
@@ -445,7 +460,8 @@ const feedAge=()=>FEED.now?Math.max(0,nowS()-FEED.now):Infinity;
 function feedState(){
  if(S.mode!=='live')return'sim';
  if(!FEED.now)return(FEED.err>=2||performance.now()-FEED.t0>15000)?'offline':'loading';
- const a=feedAge();return a<=240?'live':a<=600?'delayed':'offline'}
+ // LIVE while snapshots arrive on schedule (the updater reports its cycle length); DELAYED when one is overdue
+ const a=feedAge(),lim=Math.max(240,FEED.every+120);return a<=lim?'live':a<=Math.max(600,lim+300)?'delayed':'offline'}
 const useLive=()=>{const s=feedState();return s==='live'||s==='delayed'};
 function VIEW(){const s=feedState();return s==='loading'?[]:useLive()?livePl:planes}
 
@@ -453,7 +469,7 @@ async function pullLive(){
  if(FEED.busy)return;FEED.busy=true;let delay=30;
  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
  try{
-  const r=await fetch(DATA+'live.json?t='+Date.now(),{cache:'no-store',signal:ctl.signal});
+  const r=await getData('live.json',ctl.signal);
   if(!r.ok)throw new Error('HTTP '+r.status);
   const d=await r.json();
   if(!d||!Array.isArray(d.ac)||!isFinite(d.now))throw new Error('unreadable data');
@@ -501,7 +517,7 @@ function ingest(d){
 }
 async function loadTrails(){
  FEED.trails=true;
- try{const r=await fetch(DATA+'trails.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(!d||!d.tr||!isFinite(d.now))return;
+ try{const r=await getData('trails.json');if(!r.ok)return;const d=await r.json();if(!d||!d.tr||!isFinite(d.now))return;
   for(const h in d.tr){const q=liveMap.get(h),enc=d.tr[h];if(!q||!Array.isArray(enc))continue;const pts=[];let t=0,la=0,lo=0;
    for(let i=0;i+2<enc.length;i+=3){if(!i){t=d.now-enc[0];la=enc[1];lo=enc[2]}else{t+=enc[i];la+=enc[i+1];lo+=enc[i+2]}pts.push([t,la/1000,lo/1000])}
    const first=q.hist.length?q.hist[0][0]:Infinity,older=pts.filter(p=>p[0]<first-20);if(older.length)q.hist=older.concat(q.hist)}
