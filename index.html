@@ -214,6 +214,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)');
 /* ================= themes ================= */
 // arr = descending, dep = climbing, ovr = cruising, gnd = on the ground
 const PAL={
+ fd:{name:'Flight deck',arr:[64,214,255],dep:[80,255,128],ovr:[232,240,246],gnd:[96,112,124],coast:[40,118,140],land:[6,16,22],bord:[24,58,74],ring:[34,62,82],rwy:[255,255,255],apt:[40,200,236],sel:[255,255,255],txt:[176,236,255],city:[36,84,104],fpl:[255,72,246],un:'rgba(80,210,255,.06)',bg:'#010204'},
  amber:{name:'Amber',arr:[255,164,10],dep:[255,232,178],ovr:[255,198,96],gnd:[190,118,22],coast:[196,112,8],land:[50,28,2],bord:[110,62,6],ring:[100,60,4],rwy:[255,240,212],apt:[222,146,32],sel:[255,250,236],txt:[255,226,170],city:[150,86,8],un:'rgba(255,170,40,.075)',bg:'#050302'},
  green:{name:'Phosphor',arr:[78,255,118],dep:[205,255,214],ovr:[150,255,172],gnd:[44,156,72],coast:[34,152,72],land:[7,34,15],bord:[18,86,38],ring:[22,88,42],rwy:[222,255,230],apt:[82,204,112],sel:[238,255,242],txt:[190,255,200],city:[30,112,50],un:'rgba(90,255,140,.065)',bg:'#020403'},
  ice:{name:'Ice',arr:[96,196,255],dep:[236,246,255],ovr:[168,218,255],gnd:[62,124,184],coast:[54,118,190],land:[8,20,40],bord:[26,58,98],ring:[30,64,108],rwy:[255,255,255],apt:[112,176,238],sel:[255,255,255],txt:[200,228,255],city:[44,96,156],un:'rgba(140,200,255,.065)',bg:'#020306'},
@@ -225,19 +226,25 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.2.0',BUILD='2026-12-12';
+const VERSION='2.3.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
-const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
- bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1};
+const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
+ bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2};
 const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],fd:[0,1],dot:[1.5,2,2.5,3.5]};
 const S={...DEF};
-try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');if(o&&typeof o==='object')Object.assign(S,o)}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');if(o&&typeof o==='object'){Object.assign(S,o);
+ // 2.3: the flight deck look became the default; someone still on the old default (amber) moves once, a theme picked on purpose stays
+ if(o.palv!==2){if(!o.pal||o.pal==='amber')S.pal='fd';S.palv=2}}}catch(e){}
 for(const k in ENUM){const v=typeof DEF[k]==='number'?Number(S[k]):String(S[k]);S[k]=ENUM[k].includes(v)?v:DEF[k]}
 if(!PAL[S.pal])S.pal=DEF.pal;
 S.bright=clamp(Number(S.bright)||1,.5,1.5);S.glow=clamp(isFinite(+S.glow)?+S.glow:1,0,1.6);
 if(!Array.isArray(S.pins))S.pins=[...DEF.pins];S.pins=[...new Set(S.pins.filter(c=>typeof c==='string'))];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const pal=()=>PAL[S.pal];
+// flight plan colour: magenta in the flight deck theme, the theme's own colour elsewhere
+const fplCol=(P,sel)=>P.fpl?rgb(P.fpl,sel?1.05:.8):rgb(sel?P.sel:P.arr);
+// a waypoint diamond: a 1-LED outline, as on a navigation display
+function diamond(c,x,y,r,col,a){x=Math.round(x);y=Math.round(y);c.fillStyle=col;c.globalAlpha=a;for(let i=0;i<r;i++){c.fillRect(x-r+i,y-i,1,1);c.fillRect(x+i,y-r+i,1,1);c.fillRect(x+r-i,y+i,1,1);c.fillRect(x-i,y+r-i,1,1)}}
 const motion=()=>!RM.matches&&+S.anim===1;
 
 /* ================= LED fonts ================= */
@@ -619,14 +626,16 @@ function drawLiveRunways(P,t,now){
   if(z>=8.3){const w=Math.max(1,150*wc/(40075016/0.3048*Math.cos(R.thr[0]*D2R)));hc.globalAlpha=.85;hc.strokeStyle=rgb(P.rwy);hc.lineWidth=w;hc.beginPath();hc.moveTo(x0,y0);hc.lineTo(x1,y1);hc.stroke();hc.lineWidth=1}
   if(now-a.arr<300){const f=1-(now-a.arr)/300,n=z>=9.3?12:6,st=z>=9.3?.11:.25;   // the approach "rabbit"
    for(let i=1;i<=n;i++){const p=off(R.thr,R.h+180,i*st),x=Math.floor(SX(MX(p[1]))),y=Math.floor(SY(MY(p[0])));const ph=((t*1.1-i/n)%1+1)%1;hc.globalAlpha=(mo?(ph<.09?1:.2):.4)*f;hc.fillStyle=rgb(P.rwy);hc.fillRect(x,y,1,1)}
-   lc.globalAlpha=.35*f;lc.fillStyle=rgb(P.arr);const L=12,sp=Math.max(.25,3/(wc/(21600*Math.cos(R.thr[0]*D2R))));   // extended centreline
+   lc.globalAlpha=(P.fpl?.5:.35)*f;lc.fillStyle=P.fpl?rgb(P.fpl):rgb(P.arr);const L=12,sp=Math.max(.25,3/(wc/(21600*Math.cos(R.thr[0]*D2R))));   // extended centreline
    for(let s=1.5;s<=L;s+=sp){const p=off(R.thr,R.h+180,s);lc.fillRect(Math.round(SX(MX(p[1]))),Math.round(SY(MY(p[0]))),1,1)}}}
  hc.globalAlpha=lc.globalAlpha=1;
 }
 function drawFinals(set,P,t){
  if(cam.z<7.3)return;const mo=motion();
  for(const q of set){if(!q.vis)continue;const sel=q===selP;
-  if(q.app){const col=rgb(sel?P.sel:P.arr),pulse=mo?((t*30+(hash(String(q.id))%50))%Math.max(30,q.app.al*20)):undefined;dottedRoute([[q.lat,q.lon],q.app.R.thr],2,(sel?.85:.55)*alphaOf(q),col,pulse)}
+  if(q.app){const col=fplCol(P,sel),pulse=mo?((t*30+(hash(String(q.id))%50))%Math.max(30,q.app.al*20)):undefined;dottedRoute([[q.lat,q.lon],q.app.R.thr],2,(sel?.85:.55)*alphaOf(q),col,pulse);
+   const R=q.app.R;if(q.app.al>5.3&&(sel||cam.z>=9)){const p=off(R.thr,R.h+180,5),x=SX(MX(p[1])),y=SY(MY(p[0]));diamond(hc,x,y,sel?3:2,col,(sel?.95:.6)*alphaOf(q));
+    if(sel&&cam.z>=9){hc.globalAlpha=.85;txt(hc,'FF'+R.name,Math.round(x)+5,Math.round(y)-2)}}}
   else if(q.depR&&(sel||cam.z>=8.5))dottedRoute([q.depR.R.end,[q.lat,q.lon]],3,(sel?.6:.3)*alphaOf(q),rgb(sel?P.sel:P.dep))}
  lc.globalAlpha=hc.globalAlpha=1;
 }
@@ -885,10 +894,13 @@ function dottedRoute(pts,spacing,alpha,col,pulseAt){
 function drawRoutes(set,P,t){
  const now=performance.now(),mo=motion();let n=0;
  for(const q of set){if(!routeShown(q))continue;if(++n>260&&q!==selP)continue;
-  const sel=q===selP,r=routePts(q,now);if(!r.ahead)continue;const col=rgb(sel?P.sel:P[colKey(q)]),a=alphaOf(q);
+  const sel=q===selP,r=routePts(q,now);if(!r.ahead)continue;const col=sel?fplCol(P,true):rgb(P[colKey(q)]),a=alphaOf(q);
   const pulse=mo&&(sel||q.pat||q.dp||+S.routes<2)?((t*24+(hash(String(q.id))%97))%(sel?220:150)):undefined;
   dottedRoute(r.ahead,sel?2:3,(sel?.8:.3)*a,col,pulse);
-  if(sel&&r.flown)dottedRoute(r.flown,4,.22,col)}
+  if(sel&&r.flown)dottedRoute(r.flown,4,.22,rgb(P.txt,.8));
+  if(sel&&cam.z>=5){const W=q.live?(q.d?[{p:[q.d.lat,q.d.lon],n:q.d.i}]:[]):(q.wps||[]).map(w=>({p:w.p,n:fdWpName(q,w)}));
+   const tb=[];for(let i=0;i<W.length;i++){const x=SX(MX(W[i].p[1])),y=SY(MY(W[i].p[0]));if(x<-4||y<-4||x>cols+4||y>rows+4)continue;diamond(hc,x,y,i?2:3,col,i?.7:.95);
+    const bx=Math.round(x)+5,by=Math.round(y)-2,w=tw(W[i].n);if(cam.z>=7&&!q.live&&!tb.some(t=>bx<t[0]+t[2]+2&&bx+w+2>t[0]&&by<t[1]+7&&by+7>t[1])){tb.push([bx,by,w]);hc.globalAlpha=i?.6:.9;txt(hc,W[i].n,bx,by)}}}}
  lc.globalAlpha=hc.globalAlpha=1;
 }
 
@@ -1206,7 +1218,7 @@ function fdPoll(){
 function fdDraw(now){
  fdShow();if(FDK.el.hidden||now-FDK.t<120)return;FDK.t=now;
  const q=selP,P=pal(),c=fdl,live=!!q.live,n=live?q.nav:null;
- const lab=rgb(P.txt,.5),val=rgb(P.sel),acc=rgb(P.arr),grn=rgb(P.dep),dim=rgb(P.ring,1.5);
+ const lab=rgb(P.txt,.5),val=rgb(P.sel),acc=P.fpl?rgb(P.fpl):rgb(P.arr),grn=rgb(P.dep),dim=rgb(P.ring,1.5);
  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,FDW,FDH);
  const T=(s,x,y,col,big)=>{c.fillStyle=col;txt(c,String(s).toUpperCase(),x,y,big)};
  const R2=(s,x,y,col,big)=>T(s,x-tw(String(s),big),y,col,big);
@@ -1281,7 +1293,12 @@ function fdND(c,q,app,n,x0,y0,x1,y1,P){
  // runways of the airport ahead, the approach centreline with 1 nm marks
  const A=app?app.R.A:q.d&&gd([q.lat,q.lon],[q.d.lat,q.d.lon])<rng*1.3?q.d:null;
  if(A){c.strokeStyle=rgb(P.rwy);c.lineWidth=1.2;for(const r of A.rw){const a=P2(r[1],r[2]),b=P2(r[4],r[5]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}}
- if(app){c.fillStyle=rgb(P.arr);for(let s=.5;s<=Math.min(15,rng*1.6);s+=.5){const p=off(app.R.thr,app.R.h+180,s),[x,y]=P2(p[0],p[1]);c.globalAlpha=s%1===0?1:.45;c.fillRect(Math.round(x),Math.round(y),1,1)}c.globalAlpha=1}
+ if(app){c.fillStyle=P.fpl?rgb(P.fpl):rgb(P.arr);for(let s=.5;s<=Math.min(15,rng*1.6);s+=.5){const p=off(app.R.thr,app.R.h+180,s),[x,y]=P2(p[0],p[1]);c.globalAlpha=s%1===0?1:.45;c.fillRect(Math.round(x),Math.round(y),1,1)}c.globalAlpha=1;
+  if(app.al>5.3){const p=off(app.R.thr,app.R.h+180,5),[x,y]=P2(p[0],p[1]);diamond(c,x,y,2,P.fpl?rgb(P.fpl):rgb(P.arr),1);c.globalAlpha=1}}
+ // the simulated flight plan: magenta legs and waypoint diamonds
+ if(!q.live&&q.ph==='air'&&q.wps&&q.wps.length){const col=P.fpl?rgb(P.fpl):rgb(P.arr);let a=P2(q.lat,q.lon);c.fillStyle=col;
+  for(let i=0;i<q.wps.length;i++){const b=P2(q.wps[i].p[0],q.wps[i].p[1]),L=Math.hypot(b[0]-a[0],b[1]-a[1]);c.globalAlpha=.8;for(let m=2;m<L;m+=2)c.fillRect(Math.round(a[0]+(b[0]-a[0])*m/L),Math.round(a[1]+(b[1]-a[1])*m/L),1,1);
+   diamond(c,b[0],b[1],2,col,1);a=b}c.globalAlpha=1}
  // reported trail and the track ahead
  const tr=q.live?q.hist:q.trail;if(tr){c.fillStyle=rgb(P.txt,.55);for(const p of tr.slice(-40)){const[x,y]=P2(p[1],p[2]);c.fillRect(Math.round(x),Math.round(y),1,1)}}
  c.fillStyle=rgb(P.sel,.7);for(let i=2;i<Rr;i+=3)c.fillRect(cx,cy-i,1,1);
@@ -1300,7 +1317,7 @@ function fdVP(c,q,app,n,x0,y0,x1,y1,P){
  const X=al=>x1-3-al/D*(x1-x0-6),Y=h=>y1-3-h/Hm*(y1-y0-10);
  for(let s=1;s<D;s++){c.fillStyle=rgb(P.txt,s%5===0?.6:.3);c.fillRect(Math.round(X(s)),y1-2,1,s%5===0?2:1)}
  c.fillStyle=rgb(P.rwy);c.fillRect(Math.round(X(0))-3,y1-3,4,1);
- c.fillStyle=rgb(P.arr);for(let s=0;s<=D;s+=.25){c.globalAlpha=(s*4)%2===0?.9:.35;c.fillRect(Math.round(X(s)),Math.round(Y(s*318.4+50)),1,1)}c.globalAlpha=1;
+ c.fillStyle=P.fpl?rgb(P.fpl):rgb(P.arr);for(let s=0;s<=D;s+=.25){c.globalAlpha=(s*4)%2===0?.9:.35;c.fillRect(Math.round(X(s)),Math.round(Y(s*318.4+50)),1,1)}c.globalAlpha=1;
  c.fillStyle=rgb(P.txt,.5);txt(c,String(Hm),x0+2,y0+2);
  if(n&&n.nav_altitude_mcp!=null){const h=n.nav_altitude_mcp-e;if(h>0&&h<Hm){c.fillStyle=rgb(P.dep,.8);for(let x=x0+2;x<x1-2;x+=3)c.fillRect(x,Math.round(Y(h)),1,1)}}
  const k=app.R.key;if(q.profK!==k){q.profK=k;q.prof=[]}
