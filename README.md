@@ -22,6 +22,14 @@ Selecting an aircraft opens a small MCDU-style panel (toggle with **Flight deck*
 
 The default **Flight deck** theme uses navigation-display colours: the selected flight plan and every final approach in magenta, waypoints as magenta diamonds, airports and descending traffic in cyan, climbing traffic in green and cruising traffic in white. For real flights the only diamonds are the destination and an estimated final fix (`FF` + runway) 5 nm out on the approach. Other themes (Sunset, Amber, Phosphor, Ice and the rest) are under Settings. Sunset borrows a city dusk: orange horizon coastline, blue-teal cruising traffic, gold climbs and rose approaches.
 
+### Quick toggles
+
+Two buttons under the zoom controls: **✈** shows or hides aircraft (key `P`; a selected aircraft stays visible) and **▲** turns terrain on or off (key `G`). Both are also under Settings and are remembered.
+
+### Terrain
+
+Relief shading and contour lines (500 m down to 50 m as you zoom in), drawn per LED from the free [Terrain Tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), loaded for the view as you move. Higher ground glows faintly so mountain ranges read even from far out.
+
 ### Close-up airports
 
 Zoom right in (past about 10.8) and airports turn into diagrams:
@@ -82,4 +90,4 @@ Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_
 
 ## Credits
 
-Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; SRTM, GMTED2010, ETOPO1 and other sources).

@@ -22,7 +22,7 @@ Raw Overpass answers are cached in out/overpass/ so a rerun fetches only what is
 import csv, json, math, os, sys, time, urllib.parse, urllib.request
 
 SERVERS = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
-BATCH = 12          # airports per Overpass request
+BATCH = 4           # airports per Overpass request (small: busy public servers time out on big ones)
 PAUSE = 2.0         # seconds between requests: these are shared volunteer servers
 SOFT = ("GRS", "GRASS", "TURF", "DIRT", "GRAVEL", "GRVL", "SAND", "SOIL", "CLAY", "SNOW", "ICE", "WATER", "GRE", "GRV")
 
@@ -181,6 +181,9 @@ def main():
         a[10:] = []
         f = feats.get(a[0])
         has = bool(f and (f["t"] or f["w"]))
+        if not has and os.path.exists(f"apt/{a[0]}.json"):   # a batch that failed keeps the earlier diagram
+            a.append(1)
+            continue
         if has:
             s = json.dumps(f, separators=(",", ":"))
             open(f"apt/{a[0]}.json", "w").write(s)
