@@ -1,24 +1,30 @@
 name: Live flight data
+# Each run loops for ~29 minutes, publishing a snapshot about once a minute.
+# Runs share a concurrency group without cancelling, so a newly scheduled run waits and
+# takes over as soon as the previous one ends. GitHub's cron is often late by several
+# minutes; triggering every 10 minutes for 29-minute runs keeps a run queued at all times.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
+    paths: ['scripts/fetch.py', 'config.json', '.github/workflows/live-data.yml']
 permissions:
   contents: write
 concurrency:
-  group: live-data
+  group: live-data-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Fetch and publish live positions
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_SECONDS: '540'
+          # Outside main the script only does a dry run (nothing is pushed).
+          RUN_SECONDS: ${{ github.ref == 'refs/heads/main' && '1740' || '150' }}
           EVERY: '60'
         run: python3 scripts/fetch.py
