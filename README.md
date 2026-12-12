@@ -32,7 +32,7 @@ Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings sav
 
 ## Live data pipeline
 
-The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and is restarted by a 10-minute schedule (jobs queue rather than overlap). Each cycle it writes to the `data` branch:
+The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and each job queues the next one when it finishes (jobs queue rather than overlap). A 10-minute schedule restarts the chain if it ever breaks; GitHub's scheduler alone is not reliable enough, as it can go hours without firing. Each cycle it writes to the `data` branch:
 
 - `live.json` – `{"v":2,"now","every","ac":[...]}`, one row per aircraft:
   `[hex, callsign, type, registration, lat, lon, alt_ft (-1 = on ground), ground_speed_kt, track, vertical_rate_fpm, position_time, category, route, emergency]`
