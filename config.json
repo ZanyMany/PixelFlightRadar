@@ -1,0 +1,14 @@
+{
+  "note": "Areas the live feed covers. Each point pulls every plane within 250 nautical miles. Add or remove points as [name, latitude, longitude].",
+  "radius_nm": 250,
+  "points": [
+    ["New York", 40.7, -73.9], ["Boston", 42.4, -71.0], ["Washington", 38.9, -77.2], ["Atlanta", 33.6, -84.4],
+    ["Chicago", 41.9, -87.9], ["Minneapolis", 44.9, -93.2], ["Dallas", 32.9, -97.0], ["Houston", 29.98, -95.3],
+    ["Denver", 39.8, -104.7], ["Phoenix", 33.4, -112.0], ["Los Angeles", 33.9, -118.4], ["San Francisco", 37.6, -122.4],
+    ["Seattle", 47.4, -122.3], ["Miami", 25.8, -80.3], ["Toronto", 43.7, -79.6], ["Mexico City", 19.4, -99.1],
+    ["North Atlantic", 50.0, -35.0], ["London", 51.5, -0.5], ["Paris", 49.0, 2.5], ["Frankfurt", 50.0, 8.6],
+    ["Amsterdam", 52.3, 4.8], ["Madrid", 40.5, -3.6], ["Istanbul", 41.3, 28.8], ["Dubai", 25.25, 55.4],
+    ["Delhi", 28.6, 77.1], ["Singapore", 1.35, 103.99], ["Hong Kong", 22.3, 113.9], ["Tokyo", 35.7, 140.0],
+    ["Seoul", 37.5, 126.5], ["Sydney", -33.9, 151.2], ["Sao Paulo", -23.4, -46.5]
+  ]
+}
