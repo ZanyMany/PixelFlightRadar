@@ -69,6 +69,7 @@ body.ambient .code{font-size:clamp(32px,5.5vw,56px)}
 #follow button{height:32px;padding:0 10px;font-size:20px}
 #zoom{position:fixed;z-index:2;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
 #zoom button{width:44px;height:44px;font-size:24px;display:grid;place-items:center}
+#zoom .tg{font-size:19px}#zoom .tg[aria-pressed=false]{opacity:.42}
 
 /* footer */
 footer{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:0 max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px;pointer-events:none}
@@ -167,7 +168,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
   <div class="right"><div class="clock big" id="clk">--<b>:</b>--</div><div class="stats noamb"><span class="iv">IN VIEW <i id="nV">0</i></span><span><b id="nTl" style="font-weight:normal">TRACKED</b> <i id="nT">0</i></span></div><div class="date" id="date"></div></div>
 </header>
 <div id="follow" class="box ui"><span id="followT">FOLLOWING</span><button id="unfollow" aria-label="Stop following">×</button></div>
-<div id="zoom" class="ui noamb"><button class="box" id="zi" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="box" id="zo" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="box" id="zw" aria-label="Whole world" title="Whole world (0)">◯</button><button class="box" id="zh" aria-label="Next pinned airport" title="Next pinned airport (N)">⌂</button></div>
+<div id="zoom" class="ui noamb"><button class="box" id="zi" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="box" id="zo" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="box" id="zw" aria-label="Whole world" title="Whole world (0)">◯</button><button class="box" id="zh" aria-label="Next pinned airport" title="Next pinned airport (N)">⌂</button><button class="box tg" id="tP" aria-label="Show aircraft" title="Show or hide aircraft (P)">✈&#xFE0E;</button><button class="box tg" id="tG" aria-label="Show terrain" title="Terrain on or off (G)">▲</button></div>
 
 <footer>
   <div class="cards"><div id="card" class="box" aria-live="polite"></div><div id="fd" class="box" hidden><button class="x" id="fdX" aria-label="Close flight deck">×</button><canvas id="fdC" role="img" aria-label="Flight deck: autopilot values and approach"></canvas></div></div>
@@ -196,7 +197,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
   <div class="pane" data-pane="amb">
     <div id="optsA"></div>
     <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
-    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</div>
+    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen; SRTM, GMTED2010, ETOPO1 and others).</div>
     <div class="about" id="ver"></div>
   </div>
 </div>
@@ -227,11 +228,11 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.5.0',BUILD='2026-12-12';
+const VERSION='2.6.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
- bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2};
-const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],fd:[0,1],dot:[1.5,2,2.5,3.5]};
+ bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2,planes:1,terr:1};
+const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],fd:[0,1],planes:[0,1],terr:[0,1],dot:[1.5,2,2.5,3.5]};
 const S={...DEF};
 try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');if(o&&typeof o==='object'){Object.assign(S,o);
  // 2.3: the flight deck look became the default; someone still on the old default (amber) moves once, a theme picked on purpose stays
@@ -747,6 +748,7 @@ function drawMap(det){
  c.fillStyle=rgb(p.land);c.fill(landP,'evenodd');
  c.strokeStyle=rgb(p.coast);c.lineWidth=2.2;c.globalAlpha=.11;c.stroke(coastP);c.globalAlpha=1;   // soft shelf glow along every shore
  c.globalCompositeOperation='destination-out';c.fill(lakeP,'evenodd');c.globalCompositeOperation='source-over';
+ if(+S.terr)drawTerrain(c,wc);
  c.lineWidth=1;
  if(!det&&z>=3){c.globalAlpha=.7;c.stroke(lakeP);c.globalAlpha=1}
  if(detail>=1&&(z>=4.3||(detail===2&&z>=3.4))){const sp=new Path2D();add(sp,MAP.s5,false);c.strokeStyle=rgb(p.bord,.75);c.setLineDash([1,2]);c.stroke(sp)}
@@ -761,6 +763,57 @@ function drawMap(det){
  drawAirports(c,p,wc,z,Wm,Hm);
  OX=OY=0;
 }
+
+/* ---- terrain: AWS Open Data terrain tiles (Terrarium PNG, free, no key), drawn per LED as
+   relief shading plus contour lines; loaded for the view at a resolution near one sample per LED ---- */
+const TT=new Map();let terrVer=0,terrLoads=0;const TURL='https://elevation-tiles-prod.s3.amazonaws.com/terrarium/';
+function terrTile(z,x,y){const k=z+'/'+x+'/'+y;let t=TT.get(k);if(t){t.used=performance.now();return t.el?t:null}
+ if(terrLoads>=6)return null;t={used:performance.now()};TT.set(k,t);terrLoads++;
+ fetch(TURL+k+'.png').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b)).then(im=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,256,256).data,el=new Int16Array(65536);for(let i=0;i<65536;i++)el[i]=Math.max(-32000,Math.min(32000,Math.round(d[4*i]*256+d[4*i+1]+d[4*i+2]/256-32768)));
+  t.el=el;terrVer++;if(TT.size>90){const old=[...TT.entries()].sort((a,b)=>a[1].used-b[1].used).slice(0,TT.size-90);for(const[k2]of old)TT.delete(k2)}
+ }).catch(()=>{setTimeout(()=>TT.delete(k),60000)}).finally(()=>{terrLoads--})}
+// the terrain layer covers the view plus a margin; it slides while the map moves and is rebuilt when movement stops
+let TC=null,tcId=0;
+function terrUpdate(){
+ if(!+S.terr)return'-';const moving=ptr.size>0||!!vel||!!fly||zoomT!==null;if(moving)return TC&&TC.wc===WCv?TC.id:'-';
+ const wc=WCv,Wm=mapC.width,Hm=mapC.height,vx=RC.x-(CX+M)/wc,vy=RC.y-(CY+M)/wc,now=performance.now();
+ let dx=TC?TC.x0-vx:0;dx-=Math.round(dx);
+ const covers=TC&&TC.wc===wc&&TC.pal===S.pal&&dx*wc<=0&&(dx*wc+TC.w)>=Wm&&(TC.y0-vy)*wc<=0&&((TC.y0-vy)*wc+TC.h)>=Hm;
+ if(covers&&(TC.ver===terrVer||now-TC.t<350))return TC.id;
+ const mg=Math.round(Math.max(Wm,Hm)*.3),x0=vx-mg/wc,y0=vy-mg/wc,w=Wm+2*mg,h=Hm+2*mg,ver=terrVer;
+ const cv=buildTerrain(pal(),wc,x0,y0,w,h);TC={id:++tcId,wc,pal:S.pal,x0,y0,w,h,cv,ver,t:now};return TC.id}
+function drawTerrain(c,wc){if(!TC||!TC.cv||TC.wc!==wc)return;let dx=TC.x0-(RC.x-(CX+M)/wc);dx-=Math.round(dx);
+ c.save();c.globalCompositeOperation='source-atop';c.drawImage(TC.cv,Math.round(dx*wc),Math.round((TC.y0-(RC.y-(CY+M)/wc))*wc));c.restore()}
+function buildTerrain(p,wc,x0,y0,Wm,Hm){
+ const zt=clamp(Math.round(Math.log2(wc/256)),0,12),n=2**zt;
+ // ask for the tiles in view (at most 40), and remember which levels are available to fall back on
+ const tx0=Math.floor(x0*n),tx1=Math.floor((x0+Wm/wc)*n),ty0=Math.max(0,Math.floor(y0*n)),ty1=Math.min(n-1,Math.floor((y0+Hm/wc)*n));
+ if((tx1-tx0+1)*(ty1-ty0+1)>48)return null;
+ for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++)terrTile(zt,((tx%n)+n)%n,ty);
+ const LZ=[],LM=[];for(let z=zt;z>=Math.max(0,zt-4);z--){LZ.push(z);LM.push(2**z)}
+ const W1=Wm+1,H1=Hm+1,E=new Float32Array(W1*H1).fill(NaN),ws=1/wc;let any=false;
+ // sample row by row, copying runs of LEDs that fall in the same tile (the finest level loaded wins)
+ for(let py=0;py<H1;py++){const wy=y0+py*ws;if(wy<0||wy>=1)continue;const row=py*W1;let px=0;
+  while(px<W1){let wx=x0+px*ws;wx-=Math.floor(wx);let t=null,m=1,tx=0,ty=0;
+   for(let l=0;l<LZ.length;l++){m=LM[l];tx=Math.floor(wx*m);ty=Math.floor(wy*m);const e=TT.get(LZ[l]+'/'+tx+'/'+ty);if(e&&e.el){t=e.el;break}}
+   let run=Math.max(1,Math.ceil(((tx+1)/m-wx)*wc));if(px+run>W1)run=W1-px;
+   if(t){const ro=Math.min(255,Math.floor((wy*m-ty)*256))*256,sx=m*256*ws,f0=(wx*m-tx)*256;for(let i=0;i<run;i++){const fx=(f0+i*sx)|0;E[row+px+i]=t[ro+(fx>255?255:fx)]}any=true}
+   px+=run}}
+ if(!any)return null;
+ const lat=Math.atan(Math.sinh(Math.PI*(1-2*(RC.y))))/D2R,mpc=40075016*Math.cos(lat*D2R)/wc,ex=Math.max(1.5,Math.sqrt(mpc/25)),z=cam.z;
+ const I=mpc>1200?500:mpc>300?200:mpc>80?100:50,cont=mpc<=1800;   // contour interval in metres, by scale; none at continental scale
+ const im=new ImageData(Wm,Hm),o=im.data,hi=p.coast,lo=p.ring,ln=p.bord;
+ for(let py=0;py<Hm;py++)for(let px=0;px<Wm;px++){const i=py*W1+px,e=E[i];if(!(e>0))continue;const eR=E[i+1],eD=E[i+W1];if(eR!==eR||eD!==eD)continue;
+  const gx=(eR-e)/mpc*ex,gy=(eD-e)/mpc*ex,sh=(gx*.6+gy*.6)/Math.sqrt(gx*gx+gy*gy+1);   // light from the north-west: positive faces it
+  const j=4*(py*Wm+px);let a=0,col=hi;
+  const ci=Math.floor(e/I),cR=eR>0?Math.floor(eR/I):ci,cD=eD>0?Math.floor(eD/I):ci;
+  if(cont&&(ci!==cR||ci!==cD)){col=ln;a=Math.max(ci,cR,cD)%5===0?.7:.42}
+  else{const tint=Math.min(.14,Math.sqrt(e/6000)*.14),b=tint+Math.max(0,sh);   // high ground glows faintly; slopes facing the light more
+   if(sh<0&&-sh*1.9>tint){col=[0,0,0];a=Math.min(.6,-sh*1.9-tint)}else a=Math.min(.38,b)}
+  if(a>0){o[j]=col[0];o[j+1]=col[1];o[j+2]=col[2];o[j+3]=a*255}}
+ const cv=document.createElement('canvas');cv.width=Wm;cv.height=Hm;cv.getContext('2d').putImageData(im,0,0);return cv}
 let aptVis=[];
 function drawAirports(c,p,wc,z,Wm,Hm){
  aptVis=[];const vis=[];
@@ -1047,9 +1100,9 @@ function drawAirportFx(P,t,now){
 function render(now){
  const t=now/1000,P=pal(),PR=window.__prof,T0=performance.now(),mark=PR?(k,t0)=>{PR[k]=(PR[k]||0)+performance.now()-t0}:()=>{};
  snapCam();
- const set=VIEW();
+ const all=VIEW(),set=+S.planes?all:all.filter(q=>q===selP);
  const det=detailTiles();
- const key=[S.pal,cols,rows,S.detail,S.pins.join(),selA?selA.i:'',det?'d'+tileVer:'g',useLive()?'L':'S','a'+apdVer].join('|');
+ const key=[S.pal,cols,rows,S.detail,S.pins.join(),selA?selA.i:'',det?'d'+tileVer:'g',useLive()?'L':'S','a'+apdVer,'t'+terrUpdate()].join('|');
  let dx=0,dy=0;
  if(mapAt&&mapAt.key===key&&mapAt.wc===WCv){let ddx=RC.x-mapAt.x;ddx-=Math.round(ddx);dx=Math.round(ddx*WCv);dy=Math.round((RC.y-mapAt.y)*WCv);if(Math.abs(dx)>M-4||Math.abs(dy)>M-4)mapAt=null}
  else mapAt=null;
@@ -1057,7 +1110,7 @@ function render(now){
  lc.setTransform(1,0,0,1,0,0);lc.globalAlpha=1;lc.globalCompositeOperation='source-over';lc.clearRect(0,0,cols,rows);lc.drawImage(mapC,-M-dx,-M-dy);
  hc.setTransform(1,0,0,1,0,0);hc.globalAlpha=1;hc.clearRect(0,0,cols,rows);
  inView=0;
- for(const q of set){q.sx=SX(MX(q.lon));q.sy=SY(MY(q.lat));q.vis=q.sx>-8&&q.sy>-8&&q.sx<cols+8&&q.sy<rows+8;if(q.vis&&q.sx>=0&&q.sy>=0&&q.sx<cols&&q.sy<rows)inView++}
+ for(const q of all){q.sx=SX(MX(q.lon));q.sy=SY(MY(q.lat));q.vis=q.sx>-8&&q.sy>-8&&q.sx<cols+8&&q.sy<rows+8;if(q.vis&&q.sx>=0&&q.sy>=0&&q.sx<cols&&q.sy<rows)inView++}
  let t1=performance.now();drawAirportFx(P,t,now);
  drawRoutes(set,P,t);drawFinals(set,P,t);mark('routes',t1);t1=performance.now();
  drawTrails(set,P);mark('trails',t1);t1=performance.now();
@@ -1120,7 +1173,7 @@ const up=e=>{if(!ptr.has(e.pointerId))return;ptr.delete(e.pointerId);if(ptr.size
   else if(moved<99&&track.length>1&&motion()){const a=track[0],b=track[track.length-1],dt=(b[0]-a[0])/1000;if(dt>0&&performance.now()-b[0]<80){const w=256*2**cam.z;vel=[(b[1]-a[1])/dt/w,(b[2]-a[2])/dt/w]}}}};
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId);pinch=null;st.classList.remove('drag')});
 st.addEventListener('wheel',e=>{e.preventDefault();touched();const d=e.deltaMode===1?e.deltaY*33:e.deltaY;zoomBy(-d*(e.ctrlKey?.01:.0022),e.clientX,e.clientY)},{passive:false});
-function pickPlane(px,py,rad){const set=VIEW(),cx=px/cellCss,cy=py/cellCss,lim=rad/cellCss;let best=null,bd=lim;for(const q of set){if(!q.vis||alphaOf(q)<.2)continue;const d=Math.hypot(q.sx-cx,q.sy-cy);if(d<bd){bd=d;best=q}}return best}
+function pickPlane(px,py,rad){if(!+S.planes)return null;const set=VIEW(),cx=px/cellCss,cy=py/cellCss,lim=rad/cellCss;let best=null,bd=lim;for(const q of set){if(!q.vis||alphaOf(q)<.2)continue;const d=Math.hypot(q.sx-cx,q.sy-cy);if(d<bd){bd=d;best=q}}return best}
 function pickAirport(px,py,rad){const cx=px/cellCss,cy=py/cellCss;let ba=null,da=rad/cellCss;for(const A of aptVis){const d=Math.hypot(SX(A.x)-cx,SY(A.y)-cy);if(d<da){da=d;ba=A}}return ba}
 let hoverRaf=0;
 function hoverAt(x,y){if(hoverRaf)return;hoverRaf=requestAnimationFrame(()=>{hoverRaf=0;const q=pickPlane(x,y,14);hoverP=q;st.classList.toggle('hover',!!q||!!pickAirport(x,y,10))})}
@@ -1136,6 +1189,10 @@ $('zi').onclick=()=>zoomBy(1);
 $('zo').onclick=()=>zoomBy(-1);
 $('zw').onclick=()=>worldView();
 $('zh').onclick=()=>tourNext(true);
+$('tP').onclick=()=>togPlanes();$('tG').onclick=()=>togTerr();
+function togPlanes(){setOpt('planes',+S.planes?0:1);say(+S.planes?'AIRCRAFT ON':'AIRCRAFT HIDDEN',{k:'pl'+Date.now(),pr:3})}
+function togTerr(){setOpt('terr',+S.terr?0:1)}
+function markTg(){$('tP').setAttribute('aria-pressed',String(!!+S.planes));$('tG').setAttribute('aria-pressed',String(!!+S.terr))}
 function worldView(){setFollow(false);flyTo(28,cam.z<zMin()+.5?-30:ILAT(cam.y)*.2+cam.x*360-180,zMin())}
 
 /* ================= aircraft and airport card ================= */
@@ -1227,7 +1284,7 @@ panel.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)retu
  if(t.id==='keysB')showHelp(true);
 });
 const OPTS={
- optsD:[['dot','LED size',[[1.5,'Ultra fine'],[2,'Fine'],[2.5,'Medium'],[3.5,'Large']]],['detail','Map detail',[[0,'Low'],[1,'Standard'],[2,'High']]],['labels','Aircraft tags',[[0,'Selected'],[1,'Auto'],[2,'All']]],['routes','Routes',[[0,'Selected'],[1,'Airports'],[2,'All']]],['trail','Trails',[[0,'Off'],[1,'Short'],[2,'Medium'],[3,'Long']]],['anim','Animation',[[1,'Full'],[0,'Minimal']]],['crt','CRT texture',[[0,'Off'],[1,'On']]]],
+ optsD:[['dot','LED size',[[1.5,'Ultra fine'],[2,'Fine'],[2.5,'Medium'],[3.5,'Large']]],['detail','Map detail',[[0,'Low'],[1,'Standard'],[2,'High']]],['terr','Terrain',[[1,'On'],[0,'Off']]],['planes','Aircraft',[[1,'Show'],[0,'Hide']]],['labels','Aircraft tags',[[0,'Selected'],[1,'Auto'],[2,'All']]],['routes','Routes',[[0,'Selected'],[1,'Airports'],[2,'All']]],['trail','Trails',[[0,'Off'],[1,'Short'],[2,'Medium'],[3,'Long']]],['anim','Animation',[[1,'Full'],[0,'Minimal']]],['crt','CRT texture',[[0,'Off'],[1,'On']]]],
  optsT1:[['mode','Traffic source',[['live','Live'],['sim','Simulated']]]],
  optsT2:[['traffic','Simulated traffic density',[['quiet','Quiet'],['calm','Calm'],['busy','Busy']]],['pace','Simulation speed',[[1,'Real time'],[2,'2×'],[5,'5×']]]],
  optsA:[['ambient','Ambient mode',[[0,'Off'],[1,'On']]],['tour','Tour pinned airports',[[0,'Off'],[1,'On']]],['tourMin','Tour: stay at each airport',[[3,'3 min'],[6,'6 min'],[12,'12 min']]],['autohide','Hide controls when idle',[[1,'On'],[0,'Off']]],['clock','Clock',[['24','24 h'],['12','12 h'],['utc','UTC']]]]};
@@ -1237,12 +1294,13 @@ function buildOpts(){
  const br=$('br'),gl=$('gl');br.value=S.bright;gl.value=S.glow;
  br.oninput=()=>{S.bright=+br.value;applyLook();mark();save()};gl.oninput=()=>{S.glow=+gl.value;applyLook();mark();save()};
 }
-function mark(){panel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(String(S[b.dataset.k])===b.dataset.v)));
+function mark(){markTg();panel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(String(S[b.dataset.k])===b.dataset.v)));
  $('brO').textContent=Math.round(S.bright*100)+'%';$('glO').textContent=Math.round(S.glow*100)+'%'}
 function setOpt(k,v){
  S[k]=typeof DEF[k]==='number'?Number(v):v;save();mark();
  if(k==='pal'||k==='dot'){layout();tkLayout()}
- if(k==='detail'||k==='labels'||k==='routes')mapAt=null;
+ if(k==='detail'||k==='labels'||k==='routes'||k==='terr')mapAt=null;
+ if(k==='planes'&&!+v)hoverP=null;
  if(k==='crt')applyLook();
  if(k==='ambient')setAmbient(+v===1);
  if(k==='tour'){tourT=performance.now()}
@@ -1504,7 +1562,7 @@ function setAmbient(on){S.ambient=on?1:0;save();document.body.classList.toggle('
  mark();requestAnimationFrame(()=>{tkLayout()});touched()}
 function showHelp(on){$('help').hidden=!on}
 $('help').addEventListener('click',e=>{if(e.target.id==='help'||e.target.closest('[data-close]'))showHelp(false)});
-const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['D','Flight deck for the selected aircraft'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
+const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['D','Flight deck for the selected aircraft'],['P','Show or hide aircraft'],['G','Terrain on / off'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
 $('ver').textContent=`Version ${VERSION} · build ${BUILD}`;
 $('keys').innerHTML=KEYS.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('');
 let hideUI=false;
@@ -1524,6 +1582,7 @@ addEventListener('keydown',e=>{
  else if(k==='/'){e.preventDefault();openPanel('apt');$('q').focus()}
  else if(k==='s'||k==='S')panel.hidden?openPanel():closePanel();
  else if(k==='d'||k==='D'){setOpt('fd',+S.fd?0:1);fdShow();card()}
+ else if(k==='p'||k==='P')togPlanes();else if(k==='g'||k==='G')togTerr();
  else if(k==='?')showHelp($('help').hidden);
  else if(k==='Escape'){if(!$('help').hidden)showHelp(false);else if(!panel.hidden)closePanel();else if(follow)setFollow(false);else{selP=null;selA=null;card()}}
  else return;
@@ -1594,7 +1653,7 @@ function frame(now){
  hud();requestAnimationFrame(frame);
  let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{layout();tkLayout()})}).observe(st);
  if(document.fonts)document.fonts.ready.then(()=>{TK.dirty=true});
- window.__radar={S,cam,FEED,feedState,VIEW,planes:()=>planes,live:()=>livePl,flyTo,tick:()=>TK.text,RWG,RWACT,BY,REL,select:q=>{selP=q;selA=null;card()}};
+ window.__radar={terrMs:()=>{if(!TC)return null;const t=performance.now();buildTerrain(pal(),WCv,TC.x0,TC.y0,TC.w,TC.h);return Math.round(performance.now()-t)},S,cam,FEED,feedState,VIEW,planes:()=>planes,live:()=>livePl,flyTo,tick:()=>TK.text,RWG,RWACT,BY,REL,select:q=>{selP=q;selA=null;card()}};
 })();
 }
 </script>
