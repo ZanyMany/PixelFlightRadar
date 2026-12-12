@@ -916,6 +916,7 @@ function tagOf(q){
  return[q.cs,(q.alt>=18000?'FL'+Math.round(q.alt/100):pad3(q.alt/100))+ar+pad3(q.spd)+(q.live&&q.stale?'?':'')];
 }
 const aptTraffic=q=>q.live?!!q.near:!!q.loc;
+const HUDB={t:0,b:[]};
 function drawLabels(set,P){
  const mode=+S.labels,z=cam.z,amb=+S.ambient,list=[];
  for(const q of set){if(!q.vis)continue;let show=q===selP||q===hoverP;
@@ -926,6 +927,9 @@ function drawLabels(set,P){
  const boxes=[];let n=0;
  // pinned and selected airport labels stay readable: tags avoid them
  if(cam.z>=3.5)for(const A of S.pins.map(c=>BY[c]).concat(selA?[selA]:[])){if(!A)continue;const xi=Math.floor(SX(A.x)),yi=Math.floor(SY(A.y));boxes.push([xi+(cam.z>=8.3&&A.rw.length?7:5),yi-3,tw(A.i,true),7]);boxes.push([xi-3,yi-3,6,6])}
+ // the heading (airport, badge) and the clock: tags keep clear so both stay readable
+ const pn2=performance.now();if(!HUDB.t||pn2-HUDB.t>700){HUDB.t=pn2;HUDB.b=[...document.querySelectorAll('header > div')].map(e=>{const r=e.getBoundingClientRect();return[r.left/cellCss-2,r.top/cellCss-2,r.width/cellCss+4,r.height/cellCss+4]}).filter(b=>b[2]>4&&b[3]>4)}
+ for(const b of HUDB.b)boxes.push(b);
  // large aircraft silhouettes are obstacles too, so tags never sit on top of another aircraft
  if(z>=9)for(const q of set){if(q.vis&&q.Lc>=7){const r=q.Lc*.45;boxes.push([q.sx-r,q.sy-r,2*r,2*r,q])}}
  for(const q of list){if(n>=(z>=11?70:45))break;const sel=q===selP,[l1,l2]=tagOf(q),big=sel;

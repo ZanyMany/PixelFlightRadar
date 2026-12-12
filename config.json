@@ -1,5 +1,6 @@
 {
  "note": "Areas the live feed covers. Each point pulls every plane within 250 nautical miles. Add or remove points as [name, latitude, longitude].",
+ "relay": "https://radar-relay.zjapants.workers.dev",
  "radius_nm": 250,
  "points": [
   ["New York", 40.7, -73.9],
