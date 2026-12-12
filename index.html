@@ -228,7 +228,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.6.0',BUILD='2026-12-12';
+const VERSION='2.6.1',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2,planes:1,terr:1};
@@ -777,15 +777,16 @@ function terrTile(z,x,y){const k=z+'/'+x+'/'+y;let t=TT.get(k);if(t){t.used=perf
 // the terrain layer covers the view plus a margin; it slides while the map moves and is rebuilt when movement stops
 let TC=null,tcId=0;
 function terrUpdate(){
- if(!+S.terr)return'-';const moving=ptr.size>0||!!vel||!!fly||zoomT!==null;if(moving)return TC&&TC.wc===WCv?TC.id:'-';
+ if(!+S.terr)return'-';const moving=ptr.size>0||!!vel||!!fly||zoomT!==null;if(moving)return TC?TC.id:'-';
  const wc=WCv,Wm=mapC.width,Hm=mapC.height,vx=RC.x-(CX+M)/wc,vy=RC.y-(CY+M)/wc,now=performance.now();
  let dx=TC?TC.x0-vx:0;dx-=Math.round(dx);
  const covers=TC&&TC.wc===wc&&TC.pal===S.pal&&dx*wc<=0&&(dx*wc+TC.w)>=Wm&&(TC.y0-vy)*wc<=0&&((TC.y0-vy)*wc+TC.h)>=Hm;
  if(covers&&(TC.ver===terrVer||now-TC.t<350))return TC.id;
  const mg=Math.round(Math.max(Wm,Hm)*.3),x0=vx-mg/wc,y0=vy-mg/wc,w=Wm+2*mg,h=Hm+2*mg,ver=terrVer;
  const cv=buildTerrain(pal(),wc,x0,y0,w,h);TC={id:++tcId,wc,pal:S.pal,x0,y0,w,h,cv,ver,t:now};return TC.id}
-function drawTerrain(c,wc){if(!TC||!TC.cv||TC.wc!==wc)return;let dx=TC.x0-(RC.x-(CX+M)/wc);dx-=Math.round(dx);
- c.save();c.globalCompositeOperation='source-atop';c.drawImage(TC.cv,Math.round(dx*wc),Math.round((TC.y0-(RC.y-(CY+M)/wc))*wc));c.restore()}
+// while zooming the last layer is stretched to the new scale until the sharp one is rebuilt
+function drawTerrain(c,wc){if(!TC||!TC.cv)return;const f=wc/TC.wc;if(f>8||f<1/8)return;let dx=TC.x0-(RC.x-(CX+M)/wc);dx-=Math.round(dx);
+ c.save();c.globalCompositeOperation='source-atop';c.imageSmoothingEnabled=false;c.drawImage(TC.cv,Math.round(dx*wc),Math.round((TC.y0-(RC.y-(CY+M)/wc))*wc),Math.round(TC.w*f),Math.round(TC.h*f));c.restore()}
 function buildTerrain(p,wc,x0,y0,Wm,Hm){
  const zt=clamp(Math.round(Math.log2(wc/256)),0,12),n=2**zt;
  // ask for the tiles in view (at most 40), and remember which levels are available to fall back on
