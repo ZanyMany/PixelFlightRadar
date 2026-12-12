@@ -196,7 +196,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
   <div class="pane" data-pane="amb">
     <div id="optsA"></div>
     <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
-    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports.</div>
+    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</div>
     <div class="about" id="ver"></div>
   </div>
 </div>
@@ -227,7 +227,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.4.0',BUILD='2026-12-12';
+const VERSION='2.5.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2};
@@ -621,12 +621,12 @@ function rwyMatch(q,now){
 // active runways, approach lights and each arrival's final approach, drawn over the map
 function drawLiveRunways(P,t,now){
  const z=cam.z;if(z<7.3)return;const mo=motion(),wc=WCv;
- for(const[k,a]of RWACT){if(now-a.arr>300&&now-a.dep>300){RWACT.delete(k);continue}
+ for(const[k,a]of RWACT){if(now-a.arr>RWUSE&&now-a.dep>RWUSE){RWACT.delete(k);continue}if(z>=RWD&&now-a.arr>=300)continue;
   const R=a.R,x0=SX(MX(R.thr[1])),y0=SY(MY(R.thr[0])),x1=SX(MX(R.end[1])),y1=SY(MY(R.end[0]));
   if(Math.max(x0,x1)<-60||Math.min(x0,x1)>cols+60||Math.max(y0,y1)<-60||Math.min(y0,y1)>rows+60)continue;
-  if(z>=8.3){const w=Math.max(1,150*wc/(40075016/0.3048*Math.cos(R.thr[0]*D2R)));hc.globalAlpha=.85;hc.strokeStyle=rgb(P.rwy);hc.lineWidth=w;hc.beginPath();hc.moveTo(x0,y0);hc.lineTo(x1,y1);hc.stroke();hc.lineWidth=1}
+  if(z>=8.3&&z<RWD&&now-a.dep<300||z>=8.3&&z<RWD&&now-a.arr<300){const w=Math.max(1,150*wc/(40075016/0.3048*Math.cos(R.thr[0]*D2R)));hc.globalAlpha=.85;hc.strokeStyle=rgb(P.rwy);hc.lineWidth=w;hc.beginPath();hc.moveTo(x0,y0);hc.lineTo(x1,y1);hc.stroke();hc.lineWidth=1}
   if(now-a.arr<300){const f=1-(now-a.arr)/300,n=z>=9.3?12:6,st=z>=9.3?.11:.25;   // the approach "rabbit"
-   for(let i=1;i<=n;i++){const p=off(R.thr,R.h+180,i*st),x=Math.floor(SX(MX(p[1]))),y=Math.floor(SY(MY(p[0])));const ph=((t*1.1-i/n)%1+1)%1;hc.globalAlpha=(mo?(ph<.09?1:.2):.4)*f;hc.fillStyle=rgb(P.rwy);hc.fillRect(x,y,1,1)}
+   if(z<RWD)for(let i=1;i<=n;i++){const p=off(R.thr,R.h+180,i*st),x=Math.floor(SX(MX(p[1]))),y=Math.floor(SY(MY(p[0])));const ph=((t*1.1-i/n)%1+1)%1;hc.globalAlpha=(mo?(ph<.09?1:.2):.4)*f;hc.fillStyle=rgb(P.rwy);hc.fillRect(x,y,1,1)}
    lc.globalAlpha=(P.fpl?.5:.35)*f;lc.fillStyle=P.fpl?rgb(P.fpl):rgb(P.arr);const L=12,sp=Math.max(.25,3/(wc/(21600*Math.cos(R.thr[0]*D2R))));   // extended centreline
    for(let s=1.5;s<=L;s+=sp){const p=off(R.thr,R.h+180,s);lc.fillRect(Math.round(SX(MX(p[1]))),Math.round(SY(MY(p[0]))),1,1)}}}
  hc.globalAlpha=lc.globalAlpha=1;
@@ -692,7 +692,7 @@ let W=innerWidth,H=innerHeight,dpr=1,cd=3,cols=1,rows=1,cellCss=3,CX=0,CY=0,pat=
 let WCv=1;const RC={x:0,y:0};let OX=0,OY=0;
 const WC=()=>256*2**cam.z*dpr/cd;     // cells per world unit
 const zMin=()=>Math.max(1,Math.log2(Math.max(W,H/.66)/256));
-const zMax=14.5;
+const zMax=15.5;
 function SX(x){let dx=x-RC.x;dx-=Math.round(dx);return CX+OX+dx*WCv}
 function SY(y){return CY+OY+(y-RC.y)*WCv}
 function snapCam(){WCv=WC();RC.x=Math.round(cam.x*WCv)/WCv;RC.y=Math.round(cam.y*WCv)/WCv}
@@ -766,11 +766,14 @@ function drawAirports(c,p,wc,z,Wm,Hm){
  aptVis=[];const vis=[];
  for(const A of AP){const pn=isPin(A);if(!pn&&!A.L&&z<5)continue;if(!pn&&!A.L&&z<6.2&&+S.detail<2)continue;const x=SX(A.x),y=SY(A.y);if(x<-40||y<-40||x>Wm+40||y>Hm+40)continue;vis.push([A,x,y])}
  const ftToCells=lat=>wc/(40075016/0.3048*Math.cos(lat*D2R));
+ // airport diagrams (terminals, aprons, taxiways) when close
+ if(z>=RWD)for(const[A]of vis)if(A.dt)aptDiagram(c,p,A,ftToCells(A.lat)*3.2808);
  // runways
  if(z>=8.3)for(const[A,x,y]of vis){const pn=isPin(A),cf=pn&&A.cfg&&!useLive(),act=cf?[A.cfg.arr.name,A.cfg.dep.name]:[];const k=ftToCells(A.lat);
   for(const r of A.rw){const on=act.includes(r[0])||act.includes(r[3]);
    const a=[SX(MX(r[2])),SY(MY(r[1]))],b=[SX(MX(r[5])),SY(MY(r[4]))];
-   c.strokeStyle=rgb(p.rwy,on?.95:pn?.55:.34);c.lineWidth=Math.max(1,150*k);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+   if(z>=RWD){rwyStatic(c,p,r,on);continue}
+   c.strokeStyle=rgb(p.rwy,on?.95:pn?.55:.34);c.lineWidth=Math.max(1,(r[7]||150)*k);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
    if(z>=11){c.fillStyle=rgb(p.rwy,on?1:.6);const u=b[0]-a[0],v=b[1]-a[1],L=Math.hypot(u,v)||1;   // threshold lights
     for(const[px,py]of[a,b])for(let s=-1;s<=1;s++)c.fillRect(Math.round(px-v/L*s),Math.round(py+u/L*s),1,1);
     if(z>=11.6){c.fillStyle=rgb(p.rwy,on?.9:.45);txt(c,r[0],a[0]-u/L*8-5,a[1]-v/L*8-2);txt(c,r[3],b[0]+u/L*8-5,b[1]+v/L*8-2)}}}
@@ -794,6 +797,72 @@ function drawAirports(c,p,wc,z,Wm,Hm){
 }
 
 /* ---- dynamic layers ---- */
+/* ---- close-up airports: runway surfaces and lights, terminals, aprons and taxiways ----
+   Runway width, lighting and displaced thresholds come from OurAirports; the diagrams from
+   OpenStreetMap (apt/<IATA>.json, only for major airports, loaded when zoomed in). Runways not
+   in use show their edge lights faded; runways in use light up: edge and centreline lights,
+   green threshold, red end, approach lights with the sequenced flashers, and PAPI. */
+const RWD=10.8,RWUSE=1200;
+const APD=new Map();let apdVer=0,apdLoads=0;
+function aptData(A){let d=APD.get(A.i);if(d){d.used=performance.now();return d.st==='ok'?d:null}if(apdLoads>=3)return null;
+ d={st:'loading',used:performance.now()};APD.set(A.i,d);apdLoads++;
+ fetch('apt/'+A.i+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+  const X0=Math.round(A.lon*1e5),Y0=Math.round(A.lat*1e5);
+  const dec=(v,o)=>{const a=new Float64Array(v.length-o);let X=X0,Y=Y0;for(let i=o;i+1<v.length;i+=2){X+=v[i];Y+=v[i+1];a[i-o]=MX(X/1e5);a[i-o+1]=MY(Y/1e5)}return a};
+  d.t=(j.t||[]).map(v=>dec(v,0));d.a=(j.a||[]).map(v=>dec(v,0));d.w=(j.w||[]).map(v=>({w:v[0]||20,p:dec(v,1)}));d.st='ok';apdVer++;
+  if(APD.size>40){const old=[...APD.entries()].sort((a,b)=>a[1].used-b[1].used).slice(0,APD.size-40);for(const[k]of old)APD.delete(k)}
+ }).catch(()=>{d.st='err'}).finally(()=>{apdLoads--})}
+function wpath(c,a,close){c.beginPath();for(let i=0;i<a.length;i+=2){const x=SX(a[i]),y=SY(a[i+1]);if(i)c.lineTo(x,y);else c.moveTo(x,y)}if(close)c.closePath()}
+function aptDiagram(c,p,A,m){const d=aptData(A);if(!d)return;
+ c.save();c.lineCap=c.lineJoin='round';
+ c.fillStyle=rgb(p.ring,.6);for(const s of d.a){wpath(c,s,1);c.fill()}
+ c.strokeStyle=rgb(p.apt,.2);for(const t of d.w){c.lineWidth=Math.max(1,t.w*m);wpath(c,t.p,0);c.stroke()}
+ if(cam.z>=13.3){c.strokeStyle=rgb(p.dep,.2);c.lineWidth=1;c.setLineDash([1,Math.max(2,Math.round(30*m))]);for(const t of d.w){wpath(c,t.p,0);c.stroke()}c.setLineDash([])}   // taxiway centreline lights
+ c.lineWidth=1;c.fillStyle=rgb(p.apt,.3);c.strokeStyle=rgb(p.txt,.8);for(const s of d.t){wpath(c,s,1);c.fill();c.stroke()}
+ c.restore()}
+// a runway in screen cells: a is the start of r (first id), u along it, n across, k cells per foot
+function rwyGeo(r,rev){let a=[SX(MX(r[2])),SY(MY(r[1]))],b=[SX(MX(r[5])),SY(MY(r[4]))];if(rev)[a,b]=[b,a];
+ const ux=b[0]-a[0],uy=b[1]-a[1],L=Math.hypot(ux,uy)||1,k=L/(r[6]||5000);
+ return{a,b,ux:ux/L,uy:uy/L,nx:-uy/L,ny:ux/L,L,k,hw:Math.max(.5,(r[7]||150)*k/2),d1:((rev?r[10]:r[9])||0)*k,d2:((rev?r[9]:r[10])||0)*k,lit:r.length<9||r[8]!==0}}
+const gP=(g,s,o)=>[Math.floor(g.a[0]+g.ux*s+g.nx*o),Math.floor(g.a[1]+g.uy*s+g.ny*o)];
+function rwyStatic(c,p,r,on){const g=rwyGeo(r,false),z=cam.z;
+ c.strokeStyle=rgb(p.rwy,on?.3:.2);c.lineWidth=Math.max(1,g.hw*2);c.beginPath();c.moveTo(g.a[0],g.a[1]);c.lineTo(g.b[0],g.b[1]);c.stroke();c.lineWidth=1;
+ if(r[11]===1)return;   // grass and gravel strips: no markings or lights
+ if(z>=12.6&&g.hw>=1.5){c.fillStyle=rgb(p.rwy,.4);const dash=120*g.k,gap=80*g.k;   // centreline markings
+  for(let s=g.d1+400*g.k;s<g.L-g.d2-400*g.k;s+=dash+gap)for(let i=0;i<dash;i+=1){const[x,y]=gP(g,s+i,0);c.fillRect(x,y,1,1)}
+  for(const[s0,dir]of[[g.d1,1],[g.L-g.d2,-1]])for(let o=-g.hw+1;o<=g.hw-1;o+=2)for(let i=0;i<150*g.k;i++){const[x,y]=gP(g,s0+dir*(i+20*g.k),o);c.fillRect(x,y,1,1)}}   // threshold bars
+ if(!g.lit)return;
+ const sp=Math.max(2,200*g.k);c.fillStyle=rgb(p.rwy,.42);   // edge lights, faded while not in use
+ for(let s=0;s<=g.L;s+=sp)for(const o of[-g.hw-.6,g.hw+.6]){const[x,y]=gP(g,s,o);c.fillRect(x,y,1,1)}
+ c.fillStyle=rgb(p.dep,.4);for(const s of[g.d1,g.L-g.d2])for(let o=-g.hw;o<=g.hw;o+=Math.max(1,g.hw/3)){const[x,y]=gP(g,s,o);c.fillRect(x,y,1,1)}}
+// runways in use: live, from the approaches and departures seen in the last 20 minutes; simulated, the pinned airports' configuration
+function rwysInUse(){const out=new Map(),add=(A,name,arr,dep)=>{const k=A.i+' '+name,e=out.get(k);if(e){e.arr=e.arr||arr;e.dep=e.dep||dep}else out.set(k,{A,name,arr,dep})};
+ if(useLive()){const now=nowS();for(const a of RWACT.values()){const arr=now-a.arr<RWUSE,dep=now-a.dep<RWUSE;if(arr||dep)add(a.R.A,a.R.name,arr,dep)}}
+ else for(const c of S.pins){const A=BY[c];if(!A||!A.cfg)continue;add(A,A.cfg.arr.name,true,false);add(A,A.cfg.dep.name,false,true)}
+ return out}
+function drawRunwayLights(P,t){
+ const z=cam.z,mo=motion(),c=hc,red=P.fpl||P.arr,dot=(x,y)=>c.fillRect(x,y,1,1);
+ for(const u of rwysInUse().values()){const A=u.A,ax=SX(A.x),ay=SY(A.y);if(ax<-400||ay<-400||ax>cols+400||ay>rows+400)continue;
+  const r=A.rw.find(r=>r[0]===u.name||r[3]===u.name);if(!r||r[11]===1)continue;const g=rwyGeo(r,r[3]===u.name);if(!g.lit)continue;
+  const tw=mo?.9+.1*Math.sin(t*1.7+hash(A.i+u.name)%7):1,k=g.k,T=g.d1,E=g.L-g.d2;
+  // edge lights; the last 2000 ft ahead of the far end in caution amber (theme colour)
+  const sp=Math.max(2,200*k);for(let s=0;s<=g.L;s+=sp){c.globalAlpha=.95*tw;c.fillStyle=s>E-2000*k&&u.arr?rgb(P.arr):rgb(P.rwy);for(const o of[-g.hw-.6,g.hw+.6]){const[x,y]=gP(g,s,o);dot(x,y)}}
+  // centreline lights: white, alternating red then all red over the last 3000 and 1000 ft
+  if(z>=12&&g.hw>=1){const sc=Math.max(2,50*k);let i=0;for(let s=T;s<=E;s+=sc,i++){const left=E-s;c.fillStyle=left<1000*k||left<3000*k&&i%2?rgb(red):rgb(P.rwy);c.globalAlpha=.75*tw;const[x,y]=gP(g,s,0);dot(x,y)}}
+  // threshold (green, with wing bars) and runway end (red)
+  c.globalAlpha=tw;c.fillStyle=rgb(P.dep);const st=Math.max(1,Math.min(2,g.hw/3));
+  for(let o=-g.hw-(u.arr?3:0);o<=g.hw+(u.arr?3:0);o+=st){const[x,y]=gP(g,T,o);dot(x,y)}
+  c.fillStyle=rgb(red);for(let o=-g.hw;o<=g.hw;o+=st){const[x,y]=gP(g,E,o);dot(x,y)}
+  if(!u.arr)continue;
+  // approach lights: 2400 ft of light bars with a crossbar at 1000 ft, and the sequenced flashers running in towards the runway
+  const bar=Math.max(0,14*k),bs=Math.max(2,100*k);
+  for(let s=bs;s<=2400*k;s+=bs){c.globalAlpha=.8*tw;c.fillStyle=rgb(P.rwy);for(let o=-bar;o<=bar;o+=1){const[x,y]=gP(g,T-s,o);dot(x,y)}
+   if(Math.abs(s-1000*k)<bs/2)for(let o=-50*k;o<=50*k;o+=Math.max(1,10*k)){const[x,y]=gP(g,T-s,o);dot(x,y)}}
+  const nF=Math.max(1,Math.round(1400/100));for(let i=0;i<nF;i++){const s=2400*k-i*(1400*k/nF),ph=((t*2-i/nF)%1+1)%1;c.globalAlpha=mo?(ph<.08?1:0):.5;if(!c.globalAlpha)continue;c.fillStyle=rgb(P.sel);const[x,y]=gP(g,T-s,0);c.fillRect(x-1,y,3,1);c.fillRect(x,y-1,1,3)}
+  // PAPI on the left, about 1000 ft past the threshold: two white and two red, on the glide path
+  if(z>=11.6){const s=T+Math.min(1000*k,(E-T)*.2);for(let i=0;i<4;i++){const o=-(g.hw+(60+i*30)*k+1+i);c.globalAlpha=tw;c.fillStyle=i<2?rgb(red):rgb(P.rwy);const[x,y]=gP(g,s,o);dot(x,y)}}}
+ c.globalAlpha=1}
+
 /* ---- aircraft silhouettes ----
    Each type maps to a shape family plus its real length and wingspan in metres (manufacturer
    figures), so a CRJ reads long and slender, a 747 large with four engines, a Cessna small and
@@ -836,7 +905,7 @@ function shapeOf(fam,len,span){
  SHAPE.set(key,p);return p}
 const HELI_BODY=(()=>{const p=new Path2D();p.ellipse(0,-.22,.13,.24,0,0,6.2832);p.rect(-.025,0,.05,.48);p.rect(-.1,.43,.2,.04);return p})();
 // on-screen length in LEDs: exaggerated (real aircraft would be specks) but proportional to real size
-function planeLen(len,z){const base=z<7?6:z<8.5?7.5:z<10.5?7.5+(z-8.5)*1.75:z<12.5?11+(z-10.5)*2:15+Math.min(4,(z-12.5)*2);return Math.max(z<8?3.2:z<10.5?4.5:6,base*Math.pow(len/38,.8))}
+function planeLen(len,z){const base=z<7?6:z<8.5?7.5:z<10.5?7.5+(z-8.5)*1.75:z<12.5?11+(z-10.5)*2:z<13.5?15+(z-12.5)*2:17-(z-13.5)*3;return Math.max(z<8?3.2:z<10.5?4.5:6,base*Math.pow(len/38,.8))}
 // a point between LEDs lights its neighbours in proportion, so slow movement is continuous rather than stepping
 function splat(c,x,y,a){x-=.5;y-=.5;const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
  c.globalAlpha=a*Math.min(1,(1-fx)*(1-fy)*1.6);c.fillRect(ix,iy,1,1);c.globalAlpha=a*Math.min(1,fx*(1-fy)*1.6);c.fillRect(ix+1,iy,1,1);
@@ -937,7 +1006,7 @@ const HUDB={t:0,b:[]};
 function drawLabels(set,P){
  const mode=+S.labels,z=cam.z,amb=+S.ambient,list=[];
  for(const q of set){if(!q.vis)continue;let show=q===selP||q===hoverP;
-  if(!show&&mode===1)show=amb?(z>=7.5&&(q.app||aptTraffic(q)&&q.vs!=='gnd'&&q.alt<12000)):(q.vs==='gnd'?z>=12.5:z>=10.5||(z>=6.5&&(!!q.app||!!q.depR))||(z>=9&&aptTraffic(q)&&q.vs!=='crz'&&q.alt<10000));
+  if(!show&&mode===1)show=amb?(z>=7.5&&(q.app||aptTraffic(q)&&q.vs!=='gnd'&&q.alt<12000)):(q.vs==='gnd'?z>=12.5&&q.spd>=5:z>=10.5||(z>=6.5&&(!!q.app||!!q.depR))||(z>=9&&aptTraffic(q)&&q.vs!=='crz'&&q.alt<10000));
   if(!show&&mode===2)show=z>=5.2&&(q.vs!=='gnd'||z>=9);
   if(show)list.push(q)}
  list.sort((a,b)=>(b===selP)-(a===selP)||(b===hoverP)-(a===hoverP)||aptTraffic(b)-aptTraffic(a)||(b.vs!=='crz')-(a.vs!=='crz'));
@@ -965,9 +1034,10 @@ function drawLabels(set,P){
 function drawAirportFx(P,t,now){
  const z=cam.z,mo=motion();
  if(useLive())drawLiveRunways(P,t,nowS());
- else if(z>=9.3)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const R=A.cfg.arr;
+ else if(z>=9.3&&z<RWD)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const R=A.cfg.arr;
   for(let i=1;i<=12;i++){const q=off(R.thr,R.h+180,i*.11);const x=Math.floor(SX(MX(q[1]))),y=Math.floor(SY(MY(q[0])));
    const ph=((t*1.1-i/12)%1+1)%1;const a=mo?(ph<.09?1:.18):.35;hc.globalAlpha=a;hc.fillStyle=rgb(P.rwy);hc.fillRect(x,y,1,1)}}
+ if(cam.z>=RWD)drawRunwayLights(P,t);
  for(let i=pulses.length-1;i>=0;i--){const e=pulses[i],age=(now-e.t0)/2800;if(age>=1){pulses.splice(i,1);continue}if(z>=10)continue;
   const x=SX(e.A.x),y=SY(e.A.y),R=2+age*13,s=Math.max(.35,1.6/R);hc.fillStyle=rgb(P.arr);hc.globalAlpha=(1-age)*.75;
   for(let a=0;a<6.2832;a+=s)hc.fillRect(Math.round(x+Math.cos(a)*R),Math.round(y+Math.sin(a)*R),1,1)}
@@ -979,7 +1049,7 @@ function render(now){
  snapCam();
  const set=VIEW();
  const det=detailTiles();
- const key=[S.pal,cols,rows,S.detail,S.pins.join(),selA?selA.i:'',det?'d'+tileVer:'g',useLive()?'L':'S'].join('|');
+ const key=[S.pal,cols,rows,S.detail,S.pins.join(),selA?selA.i:'',det?'d'+tileVer:'g',useLive()?'L':'S','a'+apdVer].join('|');
  let dx=0,dy=0;
  if(mapAt&&mapAt.key===key&&mapAt.wc===WCv){let ddx=RC.x-mapAt.x;ddx-=Math.round(ddx);dx=Math.round(ddx*WCv);dy=Math.round((RC.y-mapAt.y)*WCv);if(Math.abs(dx)>M-4||Math.abs(dy)>M-4)mapAt=null}
  else mapAt=null;
@@ -1499,7 +1569,7 @@ function frame(now){
   const pr={m:0,a:0},upd=()=>prog(pr.m*.75+pr.a*.25);
   const[mapRaw,apRaw]=await Promise.all([getJSON('map.json',0,1,f=>{pr.m=f;upd()}),getJSON('airports.json',0,1,f=>{pr.a=f;upd()})]);
   MAP=prepMap(mapRaw);
-  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8]||[],e:a[9]??null,x:MX(a[6]),y:MY(a[5])}));
+  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8]||[],e:a[9]??null,dt:a[10]===1,x:MX(a[6]),y:MY(a[5])}));
   buildRwyGrid();for(const A of AP)BY[A.i]=A;LARGE=AP.filter(A=>A.L);for(const A of LARGE)(BYCT[A.ct]||(BYCT[A.ct]=[])).push(A);
   S.pins=S.pins.filter(c=>BY[c]);
  }catch(err){$('loadT').textContent='MAP FAILED TO LOAD · RELOAD TO RETRY';console.error(err);return}
