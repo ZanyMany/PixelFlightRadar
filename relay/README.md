@@ -14,10 +14,11 @@ non-stop uses about 17,000.
 ## Set up (about 5 minutes)
 
 1. Create a free account at <https://dash.cloudflare.com/sign-up>.
-2. In the dashboard: **Workers & Pages → Create → Create Worker**. Give it a name such as
-   `radar-relay` and click **Deploy**.
-3. Click **Edit code**, replace everything with the contents of `relay/worker.js`, and click
-   **Deploy** again.
+2. In the dashboard open **Workers & Pages** and click **Create application**. You don't need
+   to connect GitHub: choose **Start with Hello World!**, name it (e.g. `radar-relay`) and click
+   **Deploy**.
+3. Click **Edit code** (or **Continue to project → Edit code**), replace everything with the
+   contents of `relay/worker.js`, and click **Deploy** again.
 4. Copy the Worker's address, e.g. `https://radar-relay.<your-name>.workers.dev`.
    Opening `<address>/point/51.47/-0.45/30` in a browser should show aircraft near Heathrow.
 5. Tell the page about it, either way:
