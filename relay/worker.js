@@ -8,6 +8,12 @@
 //   -> {"now": <unix s>, "src": "adsb.lol", "ac": [[hex, callsign, type, reg, lat, lon,
 //        alt_ft (-1 = ground), gs_kt, track, vrate_fpm, position_time, category, "", emergency], ...]}
 //
+//   GET /hex/<icao hex>   everything one aircraft broadcasts that the flight-deck panel shows:
+//   {"now", "src", "a": {hex, flight, t, r, lat, lon, alt_baro, alt_geom, gs, ias, tas, mach,
+//    track, true_heading, mag_heading, baro_rate, geom_rate, roll, nav_modes, nav_altitude_mcp,
+//    nav_altitude_fms, nav_heading, nav_qnh, wd, ws, oat, squawk, category, emergency, seen_pos}}
+//   ("a" is null when the aircraft isn't currently heard)
+//
 // Deploy: see relay/README.md.
 
 const CACHE_SECONDS = 4;
@@ -15,6 +21,13 @@ const UPSTREAMS = [
   { src: "adsb.lol", url: (la, lo, r) => `https://api.adsb.lol/v2/point/${la}/${lo}/${r}` },
   { src: "adsb.fi", url: (la, lo, r) => `https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}` },
 ];
+const HEX_UPSTREAMS = [
+  { src: "adsb.lol", url: (h) => `https://api.adsb.lol/v2/hex/${h}` },
+  { src: "adsb.fi", url: (h) => `https://opendata.adsb.fi/api/v2/hex/${h}` },
+];
+const NAV_FIELDS = ["hex", "flight", "t", "r", "lat", "lon", "alt_baro", "alt_geom", "gs", "ias", "tas", "mach",
+  "track", "true_heading", "mag_heading", "baro_rate", "geom_rate", "roll", "nav_modes", "nav_altitude_mcp",
+  "nav_altitude_fms", "nav_heading", "nav_qnh", "wd", "ws", "oat", "squawk", "category", "emergency", "seen_pos"];
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 
 function compact(data, src) {
@@ -40,6 +53,8 @@ function compact(data, src) {
 export default {
   async fetch(req, env, ctx) {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+    const hx = new URL(req.url).pathname.match(/^\/hex\/([0-9a-fA-F]{6})$/);
+    if (hx) return hexLookup(hx[1].toLowerCase(), ctx);
     const m = new URL(req.url).pathname.match(/^\/point\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/);
     if (!m) return new Response("usage: /point/<lat>/<lon>/<radius_nm>", { status: 400, headers: CORS });
     // round the request so nearby views share a cache entry
@@ -64,3 +79,25 @@ export default {
     return new Response('{"error":"no live source answered"}', { status: 502, headers });
   },
 };
+
+// one aircraft, every navigation field it broadcasts; cached 2 s
+async function hexLookup(h, ctx) {
+  const headers = { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" };
+  const cache = caches.default, key = new Request(`https://relay.cache/hex/${h}`);
+  const hit = await cache.match(key);
+  if (hit) return new Response(hit.body, { headers });
+  for (const { src, url } of HEX_UPSTREAMS) {
+    try {
+      const res = await fetch(url(h), { headers: { "User-Agent": "pixel-flight-radar-relay" } });
+      if (!res.ok) continue;
+      const d = await res.json();
+      const a = (d.ac || d.aircraft || []).find((x) => typeof x.lat === "number");
+      const now = (d.now > 1e11 ? d.now / 1000 : d.now) || Date.now() / 1000;
+      const out = a ? Object.fromEntries(NAV_FIELDS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) : null;
+      const body = JSON.stringify({ now: +now.toFixed(1), src, a: out });
+      ctx.waitUntil(cache.put(key, new Response(body, { headers: { "Cache-Control": "max-age=2" } })));
+      return new Response(body, { headers });
+    } catch (e) { /* try the next source */ }
+  }
+  return new Response('{"error":"no live source answered"}', { status: 502, headers });
+}

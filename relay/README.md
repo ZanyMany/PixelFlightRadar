@@ -27,5 +27,11 @@ non-stop uses about 17,000.
    - just for one browser: open the radar once with `?relay=https://…workers.dev` added to the
      address (it's remembered; `?relay=` with nothing after it forgets it).
 
+## Updating
+
+When `worker.js` changes (version 2.2.0 added the `/hex/<id>` lookup the flight-deck panel uses
+for autopilot values), open the Worker in the Cloudflare dashboard, click **Edit code**, replace
+everything with the new `relay/worker.js` and click **Deploy**. The address stays the same.
+
 The Traffic tab in Settings shows whether the relay is answering. If it stops, the page falls
 back to the snapshot on its own.

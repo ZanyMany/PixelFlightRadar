@@ -75,6 +75,10 @@ footer{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:0 max(12px,env(s
 footer>*{pointer-events:auto}
 #card{background:rgba(0,0,0,.9);align-self:flex-start;width:min(400px,100%);padding:12px 14px 12px;display:none;position:relative}
 #card.on{display:block}
+.cards{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap-reverse;pointer-events:none}.cards>*{pointer-events:auto}
+#fd{background:#000;padding:8px;position:relative;line-height:0}#fd[hidden]{display:none}#fd canvas{display:block}
+#fd .x{position:absolute;right:4px;top:2px;line-height:1}
+@media (max-width:700px){body.fdon #card .k2,body.fdon #card .k3,body.fdon #card dl,body.fdon #card .fine,body.fdon #card .prog{display:none}body.fdon #card{padding-bottom:8px}body.fdon #card .acts{margin-top:6px}}
 .tag{display:inline-block;font-size:15px;letter-spacing:.12em;padding:1px 6px;border:1px solid var(--line);border-radius:2px;color:var(--c2);vertical-align:middle;margin-left:8px;opacity:.85}
 .tag.warn{background:var(--c);color:#000;border-color:var(--c);opacity:1}
 .k1{font-size:32px;line-height:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
@@ -166,7 +170,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
 <div id="zoom" class="ui noamb"><button class="box" id="zi" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="box" id="zo" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="box" id="zw" aria-label="Whole world" title="Whole world (0)">◯</button><button class="box" id="zh" aria-label="Next pinned airport" title="Next pinned airport (N)">⌂</button></div>
 
 <footer>
-  <div id="card" class="box" aria-live="polite"></div>
+  <div class="cards"><div id="card" class="box" aria-live="polite"></div><div id="fd" class="box" hidden><button class="x" id="fdX" aria-label="Close flight deck">×</button><canvas id="fdC" role="img" aria-label="Flight deck: autopilot values and approach"></canvas></div></div>
   <div class="bar"><div id="tick" class="box" role="status" aria-label="Flight events"><canvas id="tickC"></canvas></div><button id="gear" class="box ui" aria-label="Airports and settings" aria-expanded="false" title="Airports and settings (S)">⚙</button></div>
 </footer>
 
@@ -221,11 +225,11 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.1.0',BUILD='2026-12-12';
+const VERSION='2.2.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
- bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:''};
-const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],dot:[1.5,2,2.5,3.5]};
+ bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1};
+const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],fd:[0,1],dot:[1.5,2,2.5,3.5]};
 const S={...DEF};
 try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');if(o&&typeof o==='object')Object.assign(S,o)}catch(e){}
 for(const k in ENUM){const v=typeof DEF[k]==='number'?Number(S[k]):String(S[k]);S[k]=ENUM[k].includes(v)?v:DEF[k]}
@@ -325,9 +329,9 @@ function pattern(A,b){
  const P=(al,pe)=>off(off(T,h,al),h+90,pe);
  const fx=A.cfg.fixes.reduce((a,f)=>Math.abs(nrm(f.b-b))<Math.abs(nrm(a.b-b))?f:a);
  const d=gd(T,fx.p),bb=gb(T,fx.p),al=d*Math.cos((bb-h)*D2R),pe=d*Math.sin((bb-h)*D2R);
- const w=[{p:fx.p}];
- if(al>-8){const s=Math.sign(pe)||1;w.push({p:P(3,7*s)},{p:P(-16,5*s)})}
- w.push({p:P(-12,0)},{p:P(-7,0),t:'faf'},{p:T,t:'thr'});
+ const w=[{p:fx.p,n:fx.n}],r=R.name;
+ if(al>-8){const s=Math.sign(pe)||1;w.push({p:P(3,7*s),n:'DW'+r},{p:P(-16,5*s),n:'BS'+r})}
+ w.push({p:P(-12,0),n:'CF'+r},{p:P(-7,0),t:'faf'},{p:T,t:'thr'});
  return w;
 }
 function tail(B,from){return isPin(B)&&B.cfg?{p:off([B.lat,B.lon],gb([B.lat,B.lon],from),45),t:'entry'}:{p:[B.lat,B.lon],t:'land'}}
@@ -358,7 +362,7 @@ function spawnDep(X,pre){
  if(!pre&&planes.some(p=>p.loc===X.i&&p.ph==='hold'))return false;
  const[,B]=pair(150,7500,X);const f=mkFlight(X,B);const R=X.cfg.dep;
  const p=mkPlane(f,{lat:R.thr[0],lon:R.thr[1],h:R.h,spd:0,alt:0,vs:'gnd',
-  wps:[{p:off(R.end,R.h,4)},{p:off([X.lat,X.lon],gb([X.lat,X.lon],[B.lat,B.lon]),25)},tail(B,[X.lat,X.lon])],dp:1,loc:X.i,ph:'hold',hold:pre?0:rnd(20,45)});
+  wps:[{p:off(R.end,R.h,4),n:'D'+R.name},(()=>{const b=gb([X.lat,X.lon],[B.lat,B.lon]);return{p:off([X.lat,X.lon],b,25),n:X.cfg.fixes.reduce((a,f)=>Math.abs(nrm(f.b-b))<Math.abs(nrm(a.b-b))?f:a).n}})(),tail(B,[X.lat,X.lon])],dp:1,loc:X.i,ph:'hold',hold:pre?0:rnd(20,45)});
  planes.push(p);
  if(pre){p.fi=1;for(let t=pre;t>0;t--){move(p,1,true);if(p.dead)break}}
 }
@@ -1068,13 +1072,13 @@ function card(){
   <div class="k2">${esc([q.aln,typeLine(q),q.reg&&q.reg!==q.cs?q.reg:''].filter(Boolean).join(' · ')||'Aircraft '+q.id.toUpperCase())}</div>
   ${q.o&&q.d?`<div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div><div class="fine">Route from the VRS callsign database; it may be wrong.</div>`:''}
   ${valsHTML}<div class="fine" id="cF"></div>
-  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button></div>`}
+  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button><button class="btn${+S.fd?' on':''}" data-a="fd">Flight deck</button></div>`}
  else if(selP){const q=selP;
   cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(q.cs)}<span class="tag">SIMULATED</span></div>
   <div class="k2">${esc([q.aln,typeLine(q)].filter(Boolean).join(' · '))}</div>
   <div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div>
   <div class="prog"><i id="cP"></i></div>${valsHTML}<div class="fine" id="cF"></div>
-  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button></div>`}
+  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button><button class="btn${+S.fd?' on':''}" data-a="fd">Flight deck</button></div>`}
  else if(selA){const A=selA,pn=isPin(A);
   cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(A.i)}${pn?'<span class="tag">PINNED</span>':''}</div><div class="k2">${esc(A.n)}</div><div class="k2">${esc([A.c,A.k].filter(Boolean).join(', '))}</div>
   ${A.rw.length?`<div class="fine">Runways ${esc(A.rw.map(r=>r[0]+'/'+r[3]).join(' · '))}</div>`:''}<div class="fine" id="cAct"></div>
@@ -1105,6 +1109,7 @@ function activityText(A){
 cardEl.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
  if(a==='close'){selP=null;selA=null;setFollow(false)}
  if(a==='follow'){setFollow(!follow);return}
+ if(a==='fd'){setOpt('fd',+S.fd?0:1);fdShow()}
  if(a==='pin'){pin(selA.i,!isPin(selA));return}
  if(a==='go'){flyTo(selA.lat,selA.lon,Math.max(cam.z,9.5))}
  card()});
@@ -1170,6 +1175,139 @@ function feedInfo(){if(panel.hidden)return;const s=feedState(),el=$('feedInfo');
  const age=feedAge();
  if(s==='offline')el.innerHTML=`<b>Live data unavailable</b>${FEED.now?` — the newest snapshot is ${fmtAgo(age)} old`:''}${FEED.lastErr?` (last error: ${esc(FEED.lastErr)})`:''}. Showing <b>simulated traffic</b> until live data returns. Next check in ${next} s.`;
  else el.innerHTML=`<b>${s==='live'?'Live':'Delayed'}</b> · snapshot ${fmtAgo(age)} old · ${FEED.count.toLocaleString()} aircraft${FEED.err?` · last check failed`:''} · next check in ${next} s.<br>Between snapshots, aircraft move along their reported track and speed (at most 2.5 min below 10,000 ft, 8 min above); older positions fade out. Coverage: ${COVER?COVER.pts.length+' areas of '+COVER.r+' nm':'selected regions'}.${REL.url?`<br>${relayFresh()?`<b>Relay</b>: ${REL.n.toLocaleString()} aircraft within ${REL.r} nm of the view, refreshed every 5 s${REL.src?' from '+esc(REL.src):''}.`:REL.err?'<b>Relay</b> not answering; using the snapshot.':cam.z<5.8?'<b>Relay</b> is used when zoomed in to a region.':'<b>Relay</b> connecting…'}`:''}`}
+
+/* ================= flight deck panel =================
+   Opens beside the card for the selected aircraft, drawn like a small MCDU screen.
+   Live: autopilot values only as the aircraft broadcasts them (via the relay's /hex lookup),
+   plus the approach estimated from position, track and altitude. Nothing about the flight plan
+   is broadcast, so no waypoints are shown for real flights. Simulated flights get a full
+   simulated flight plan and modes, labelled as simulated. */
+const FDK={el:$('fd'),c:$('fdC'),t:0,pollT:0,busy:false,C:3};
+const FDW=128,FDH=168;
+const[fdLo,fdl]=mkc();fdLo.width=FDW;fdLo.height=FDH;
+const fdx=FDK.c.getContext('2d');let fdPat=null,fdPatK='';
+const fdOpen=()=>!!selP&&+S.fd===1;
+function fdLayout(){const avail=Math.min(innerWidth-24,FDW*3,innerWidth<700?FDW*2.5:1e9,(innerHeight-120)/FDH*FDW*(innerWidth<700?.55:1));FDK.C=Math.max(1.5,Math.floor(avail/FDW*2)/2);
+ const d=Math.min(3,devicePixelRatio||1);FDK.c.style.width=FDW*FDK.C+'px';FDK.c.style.height=FDH*FDK.C+'px';FDK.c.width=Math.round(FDW*FDK.C*d);FDK.c.height=Math.round(FDH*FDK.C*d)}
+function fdShow(){const on=fdOpen();document.body.classList.toggle('fdon',on);if(FDK.el.hidden===!on)return;FDK.el.hidden=!on;if(on){fdLayout();FDK.t=0}}
+const fdNum=(v,f)=>v===undefined||v===null||v===''||Number.isNaN(+v)?'----':f?f(+v):String(Math.round(+v));
+const MODE={autopilot:'AP',althold:'ALT',vnav:'VNAV',lnav:'LNAV',approach:'APP',tcas:'TCAS'};
+// simulated approach: a pattern arrival on its last legs
+function simApp(q){if(!q.pat||!q.d||!q.d.cfg||q.ph!=='air'||!q.wps)return null;const R=q.d.cfg.arr;if(!q.wps.some(w=>w.t==='faf'||w.t==='thr')||q.wps.length>3)return null;
+ if(!R.A){R.A=q.d;R.key=q.d.i+' '+R.name}const al=gd([q.lat,q.lon],R.thr);return al<16?{R,al,sim:1}:null}
+function fdPoll(){
+ const q=selP;if(!FDK.el||FDK.el.hidden||!q||!q.live||!REL.url||REL.noHex||FDK.busy||performance.now()<FDK.pollT)return;
+ FDK.busy=true;const id=q.id;
+ fetch(`${REL.url}/hex/${id}`,{cache:'no-store'}).then(r=>{if(r.status===400||r.status===404){REL.noHex=true;return null}if(!r.ok)throw 0;return r.json()}).then(d=>{
+  if(!d||!liveMap.has(id))return;const q2=liveMap.get(id);q2.navT=d.now;q2.nav=d.a||null;
+  const a=d.a;if(a&&typeof a.lat==='number'){const seen=a.seen_pos??0,alt=a.alt_baro==='ground'?-1:Math.round(a.alt_baro??a.alt_geom??0);
+   ingest({now:d.now,ac:[[id,(a.flight||'').trim(),a.t||'',a.r||'',a.lat,a.lon,alt,a.gs||0,a.track??a.true_heading??0,a.baro_rate??a.geom_rate??0,d.now-seen,a.category||'','',a.emergency&&a.emergency!=='none'?a.emergency:'']]},{lat:a.lat,lon:a.lon,r:0})}
+ }).catch(()=>{}).finally(()=>{FDK.busy=false;FDK.pollT=performance.now()+3000})}
+function fdDraw(now){
+ fdShow();if(FDK.el.hidden||now-FDK.t<120)return;FDK.t=now;
+ const q=selP,P=pal(),c=fdl,live=!!q.live,n=live?q.nav:null;
+ const lab=rgb(P.txt,.5),val=rgb(P.sel),acc=rgb(P.arr),grn=rgb(P.dep),dim=rgb(P.ring,1.5);
+ c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.fillStyle='#000';c.fillRect(0,0,FDW,FDH);
+ const T=(s,x,y,col,big)=>{c.fillStyle=col;txt(c,String(s).toUpperCase(),x,y,big)};
+ const R2=(s,x,y,col,big)=>T(s,x-tw(String(s),big),y,col,big);
+ const hline=y=>{c.fillStyle=dim;for(let x=2;x<FDW-2;x+=2)c.fillRect(x,y,1,1)};
+ // header
+ T(q.cs.slice(0,11),2,2,val,true);R2(q.type||'',FDW-14,2,lab,true);
+ T(live?(n?'REPORTED BY AIRCRAFT':REL.noHex?'UPDATE RELAY FOR AUTOPILOT':REL.url?'AUTOPILOT DATA...':'NO RELAY - POSITION ONLY'):'SIMULATED FLIGHT',2,11,live?(n?grn:lab):acc);
+ hline(18);
+ // autopilot block
+ let y=21;const row=(l1,v1,l2,v2,c1,c2)=>{T(l1,2,y,lab);R2(v1,62,y,c1||val);if(l2){T(l2,66,y,lab);R2(v2,FDW-3,y,c2||val)}y+=8};
+ const app=live?q.app:simApp(q);
+ if(live){
+  const m=n&&Array.isArray(n.nav_modes)?n.nav_modes:null;
+  const ap=m?(m.includes('autopilot')?'ON':'OFF'):'----';
+  const modes=m?m.filter(k=>k!=='autopilot'&&k!=='tcas').map(k=>MODE[k]||k).join(' ')||'MAN':'----';
+  T('AP',2,y,lab);T(ap,18,y,ap==='ON'?grn:val);T('MODE',38,y,lab);R2(modes,FDW-3,y,m&&m.includes('approach')?acc:grn);y+=8;
+  row('SEL ALT',fdNum(n&&n.nav_altitude_mcp),'SEL HDG',fdNum(n&&n.nav_heading,v=>pad3(v)));
+  row('IAS',fdNum(n&&n.ias),'MACH',fdNum(n&&n.mach,v=>'.'+String(Math.round(v*1000)).padStart(3,'0')));
+  row('GS',q.gnd?String(Math.round(q.spd)):String(Math.round(q.spd)),'V/S',q.gnd?'0':fdNum(q.base&&q.base.rate,v=>(v>0?'+':'')+Math.round(v/50)*50));
+  row('WIND',n&&n.wd!=null&&n.ws!=null?pad3(n.wd)+'/'+Math.round(n.ws):'----','BANK',fdNum(n&&n.roll,v=>Math.abs(v)<.5?'0':Math.abs(v).toFixed(0)+(v<0?'L':'R')));
+  row('QNH',fdNum(n&&n.nav_qnh,v=>v.toFixed(0)),'FMS ALT',fdNum(n&&n.nav_altitude_fms));
+ }else{
+  const ph=q.ph,fin=!!app&&app.al<12;
+  const mode=ph==='hold'?'TAXI':ph==='roll'?'TOGA':ph==='out'?'ROLLOUT':fin?'G/S LOC':q.vs==='clb'?'CLB NAV':q.vs==='dsc'?'DES NAV':'ALT NAV';
+  const sel=ph!=='air'?'----':fin?'G/S':q.pat?(q.wps.length<=3?'3000':'7000'):q.vs==='dsc'?'10000':fdNum(q.cr);
+  row('AP',ph==='air'&&q.alt>800?'ON':'OFF','MODE',mode,null,fin?acc:grn);
+  row('SEL ALT',sel,'SPD',ph==='air'?String(Math.round(q.alt>10000?Math.min(q.spd,300):Math.min(q.spd,250))):'----');
+  row('GS',String(Math.round(q.spd)),'ALT',String(Math.round(q.alt/10)*10));
+  // flight plan page: the next waypoints with distance
+  T('F-PLN',2,y,acc);y+=8;let a=[q.lat,q.lon],k=0;
+  for(const w of(q.wps||[])){if(k>=3)break;const d=gd(a,w.p);a=w.p;T(fdWpName(q,w),6,y,k?val:acc);R2(Math.round(d)+'NM',FDW-3,y,lab);y+=8;k++}
+  for(;k<3;k++)y+=8;
+ }
+ hline(y+1);y+=4;
+ // approach line
+ if(app){const R=app.R,ils=live?!!(n&&Array.isArray(n.nav_modes)&&n.nav_modes.includes('approach')):true;
+  T((ils?'ILS ':'RWY ')+R.name,2,y,acc,true);R2(R.A.i,FDW-3,y,lab,true);y+=9;
+  const elev=R.A.e,dev=fdDev(q,app,n);
+  T(app.al.toFixed(1)+'NM',2,y,val);
+  if(dev!=null){const s=Math.abs(dev)<60?'ON PATH':(dev>0?'+':'-')+Math.round(Math.abs(dev)/10)*10+'FT '+(dev>0?'HIGH':'LOW');R2(s,FDW-3,y,Math.abs(dev)<150?grn:acc)}
+  else R2(elev==null?'NO FIELD ELEV':'',FDW-3,y,lab);
+  y+=8;T(live?(ils?'APP MODE BROADCAST':'LINED UP - ESTIMATED'):'SIMULATED APPROACH',2,y,lab);
+  if(q.spd>40){const s=app.al/q.spd*3600;R2(Math.floor(s/60)+'M'+String(Math.round(s%60)).padStart(2,'0')+'S',FDW-3,y,lab)}y+=8}
+ else{T(q.gnd?'ON THE GROUND':'NO APPROACH DETECTED',2,y,lab);y+=8;
+  if(q.o&&q.d){T((live?'ROUTE ':'')+q.o.i+'-'+q.d.i,2,y,val);R2(Math.round(gd([q.lat,q.lon],[q.d.lat,q.d.lon]))+'NM',FDW-3,y,lab);if(live){y+=8;T('ROUTE FROM DATABASE',2,y,lab)}}
+  y+=8;y+=9}
+ // navigation display and vertical profile
+ const top=Math.max(y+2,FDH-64);
+ fdND(c,q,app,n,2,top,62,FDH-2,P);fdVP(c,q,app,n,66,top,FDW-2,FDH-2,P);
+ // blit with LED dots
+ const d=FDK.c.width/FDW,k2=d+'|'+S.pal;if(fdPatK!==k2){fdPatK=k2;const pc=document.createElement('canvas');const s=Math.max(2,Math.round(d));pc.width=pc.height=s;const g=pc.getContext('2d');g.fillStyle='#fff';g.beginPath();g.arc(s/2,s/2,s*.42,0,6.2832);g.fill();fdPat=fdx.createPattern(pc,'repeat')}
+ fdx.setTransform(1,0,0,1,0,0);fdx.globalCompositeOperation='source-over';fdx.imageSmoothingEnabled=false;fdx.clearRect(0,0,FDK.c.width,FDK.c.height);fdx.drawImage(fdLo,0,0,FDK.c.width,FDK.c.height);
+ if(d>=2.5){fdx.globalCompositeOperation='destination-in';fdx.fillStyle=fdPat;fdx.fillRect(0,0,FDK.c.width,FDK.c.height);fdx.globalCompositeOperation='source-over'}
+}
+// height above or below a 3 degree path to the threshold (crossing it at 50 ft); needs field elevation
+function fdDev(q,app,n){const e=app.R.A.e;if(e==null||q.gnd)return null;const qnh=n&&+n.nav_qnh;
+ const h=q.alt+(qnh>900&&qnh<1100?(qnh-1013.25)*27.3:0)-e;return h-(app.al*318.4+50)}
+function fdWpName(q,w){if(w.n)return w.n;const A=q.d,r=A&&A.cfg?A.cfg.arr.name:'';
+ return w.t==='thr'?'RW'+r:w.t==='faf'?'FF'+r:w.t==='land'?(A?A.i:'DEST'):w.t==='entry'&&A&&A.cfg?A.cfg.fixes.reduce((a,f)=>gd(f.p,w.p)<gd(a.p,w.p)?f:a).n:'WPT'}
+// track-up navigation display: compass arc, runway and centreline, trail behind, track ahead
+function fdND(c,q,app,n,x0,y0,x1,y1,P){
+ c.save();c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();
+ const cx=(x0+x1)/2|0,cy=y1-6,Rr=cy-y0-8,trk=q.h;
+ const rng=app?clamp(Math.ceil(app.al/2.5)*2.5+2.5,5,20):q.gnd?2:20,sc=Rr/rng;
+ const P2=(lat,lon)=>{const d=gd([q.lat,q.lon],[lat,lon]),b=(gb([q.lat,q.lon],[lat,lon])-trk)*D2R;return[cx+Math.sin(b)*d*sc,cy-Math.cos(b)*d*sc]};
+ c.fillStyle=rgb(P.ring,1.6);for(let a=-50;a<=50;a+=3){const r=a*D2R;c.fillRect(Math.round(cx+Math.sin(r)*Rr),Math.round(cy-Math.cos(r)*Rr),1,1)}
+ for(let h=Math.ceil((trk-50)/10)*10;h<=trk+50;h+=10){const r=(h-trk)*D2R,l=h%30===0?3:1.5;c.strokeStyle=rgb(P.txt,.6);c.lineWidth=1;c.beginPath();c.moveTo(cx+Math.sin(r)*Rr,cy-Math.cos(r)*Rr);c.lineTo(cx+Math.sin(r)*(Rr+l),cy-Math.cos(r)*(Rr+l));c.stroke();
+  if(h%30===0&&Math.abs(h-trk)<42){const s=String(((h%360)+360)%360/10|0);c.fillStyle=rgb(P.txt,.75);txt(c,s,cx+Math.sin(r)*(Rr+5)-tw(s)/2,cy-Math.cos(r)*(Rr+5)-2)}}
+ // half-range ring
+ c.fillStyle=rgb(P.ring,1.2);for(let a=-50;a<=50;a+=6){const r=a*D2R;c.fillRect(Math.round(cx+Math.sin(r)*Rr/2),Math.round(cy-Math.cos(r)*Rr/2),1,1)}
+ c.fillStyle=rgb(P.txt,.45);txt(c,String(rng/2),cx+Rr/2*Math.sin(-.9)-6,cy-Rr/2*Math.cos(.9)-2);
+ // runways of the airport ahead, the approach centreline with 1 nm marks
+ const A=app?app.R.A:q.d&&gd([q.lat,q.lon],[q.d.lat,q.d.lon])<rng*1.3?q.d:null;
+ if(A){c.strokeStyle=rgb(P.rwy);c.lineWidth=1.2;for(const r of A.rw){const a=P2(r[1],r[2]),b=P2(r[4],r[5]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}}
+ if(app){c.fillStyle=rgb(P.arr);for(let s=.5;s<=Math.min(15,rng*1.6);s+=.5){const p=off(app.R.thr,app.R.h+180,s),[x,y]=P2(p[0],p[1]);c.globalAlpha=s%1===0?1:.45;c.fillRect(Math.round(x),Math.round(y),1,1)}c.globalAlpha=1}
+ // reported trail and the track ahead
+ const tr=q.live?q.hist:q.trail;if(tr){c.fillStyle=rgb(P.txt,.55);for(const p of tr.slice(-40)){const[x,y]=P2(p[1],p[2]);c.fillRect(Math.round(x),Math.round(y),1,1)}}
+ c.fillStyle=rgb(P.sel,.7);for(let i=2;i<Rr;i+=3)c.fillRect(cx,cy-i,1,1);
+ // selected heading bug
+ if(n&&n.nav_heading!=null){const r=nrm(n.nav_heading-trk)*D2R;if(Math.abs(r)<.9){const x=cx+Math.sin(r)*Rr,y=cy-Math.cos(r)*Rr;c.fillStyle=rgb(P.arr);c.fillRect(Math.round(x)-1,Math.round(y)-2,3,1);c.fillRect(Math.round(x),Math.round(y)-1,1,1)}}
+ // own aircraft
+ c.fillStyle=rgb(P.sel);c.fillRect(cx,cy-2,1,5);c.fillRect(cx-2,cy,5,1);c.fillRect(cx-1,cy+2,3,1);
+ c.restore()}
+// vertical profile: the 3 degree path to the runway, the aircraft and its recent descent
+function fdVP(c,q,app,n,x0,y0,x1,y1,P){
+ c.save();c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();
+ c.fillStyle=rgb(P.ring,1.2);for(let x=x0;x<x1;x+=2)c.fillRect(x,y1-3,1,1);
+ const e=app?app.R.A.e:null;
+ if(!app||e==null){c.fillStyle=rgb(P.txt,.4);txt(c,'PROFILE',x0+2,y0+2);txt(c,app?'NO ELEVATION':'ON APPROACH',x0+2,y0+9);c.restore();return}
+ const D=clamp(Math.ceil(app.al+1.5),6,16),Hm=Math.max(2000,Math.ceil((D*318+400)/1000)*1000);
+ const X=al=>x1-3-al/D*(x1-x0-6),Y=h=>y1-3-h/Hm*(y1-y0-10);
+ for(let s=1;s<D;s++){c.fillStyle=rgb(P.txt,s%5===0?.6:.3);c.fillRect(Math.round(X(s)),y1-2,1,s%5===0?2:1)}
+ c.fillStyle=rgb(P.rwy);c.fillRect(Math.round(X(0))-3,y1-3,4,1);
+ c.fillStyle=rgb(P.arr);for(let s=0;s<=D;s+=.25){c.globalAlpha=(s*4)%2===0?.9:.35;c.fillRect(Math.round(X(s)),Math.round(Y(s*318.4+50)),1,1)}c.globalAlpha=1;
+ c.fillStyle=rgb(P.txt,.5);txt(c,String(Hm),x0+2,y0+2);
+ if(n&&n.nav_altitude_mcp!=null){const h=n.nav_altitude_mcp-e;if(h>0&&h<Hm){c.fillStyle=rgb(P.dep,.8);for(let x=x0+2;x<x1-2;x+=3)c.fillRect(x,Math.round(Y(h)),1,1)}}
+ const k=app.R.key;if(q.profK!==k){q.profK=k;q.prof=[]}
+ const dev=fdDev(q,app,n);if(dev!=null){const h=dev+app.al*318.4+50,pr=q.prof;if(!pr.length||Math.abs(pr[pr.length-1][0]-app.al)>.08){pr.push([app.al,h]);if(pr.length>90)pr.shift()}
+  c.fillStyle=rgb(P.txt,.6);for(const[a,hh]of pr)c.fillRect(Math.round(X(a)),Math.round(Y(hh)),1,1);
+  const x=Math.round(X(app.al)),yy=Math.round(Y(h));c.fillStyle=rgb(P.sel);c.fillRect(x-1,yy,3,1);c.fillRect(x,yy-1,1,3)}
+ c.restore()}
 
 /* ================= split-flap ticker ================= */
 const TK={el:$('tick'),cv:$('tickC'),n:0,cells:[],cw:20,ch:36,gap:2,x0:6,d:1,dirty:true,queue:[],hold:0,lastMsg:-1e9,recent:new Map(),idleI:-1};
@@ -1278,10 +1416,12 @@ function setAmbient(on){S.ambient=on?1:0;save();document.body.classList.toggle('
  mark();requestAnimationFrame(()=>{tkLayout()});touched()}
 function showHelp(on){$('help').hidden=!on}
 $('help').addEventListener('click',e=>{if(e.target.id==='help'||e.target.closest('[data-close]'))showHelp(false)});
-const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
+const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['D','Flight deck for the selected aircraft'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
 $('ver').textContent=`Version ${VERSION} · build ${BUILD}`;
 $('keys').innerHTML=KEYS.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('');
 let hideUI=false;
+$('fdX').addEventListener('click',()=>{setOpt('fd',0);fdShow();card()});
+addEventListener('resize',()=>{if(!FDK.el.hidden)fdLayout()});
 addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea')){if(e.key==='Escape'){e.target.blur();closePanel()}return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;touched();const k=e.key;const pan=(dx,dy)=>{fly=null;setFollow(false);const w=256*2**cam.z;cam.x+=dx*W*.12/w;cam.y+=dy*H*.12/w;clampCam()};
@@ -1295,6 +1435,7 @@ addEventListener('keydown',e=>{
  else if(k===' '){e.preventDefault();if(selP)setFollow(!follow)}
  else if(k==='/'){e.preventDefault();openPanel('apt');$('q').focus()}
  else if(k==='s'||k==='S')panel.hidden?openPanel():closePanel();
+ else if(k==='d'||k==='D'){setOpt('fd',+S.fd?0:1);fdShow();card()}
  else if(k==='?')showHelp($('help').hidden);
  else if(k==='Escape'){if(!$('help').hidden)showHelp(false);else if(!panel.hidden)closePanel();else if(follow)setFollow(false);else{selP=null;selA=null;card()}}
  else return;
@@ -1329,7 +1470,7 @@ function frame(now){
  if(follow&&selP&&!fly){let dx=MX(selP.lon)-cam.x;dx-=Math.round(dx);const k=1-Math.exp(-dt*7);cam.x+=dx*k;cam.y+=(MY(selP.lat)-cam.y)*k}
  clampCam();
  if(tourOn()&&!ptr.size&&!follow&&now-Math.max(tourT,lastInput)>S.tourMin*6e4)tourNext(false);
- render(now);tkDraw(now);
+ render(now);tkDraw(now);fdDraw(now);fdPoll();
  if(now-cardT>500){cardT=now;liveCard()}
  if(now-hudT>1000){hudT=now;hud()}
  if(now-saveT>4000){saveT=now;S.cam={x:+cam.x.toFixed(6),y:+cam.y.toFixed(6),z:+cam.z.toFixed(3)};save()}
@@ -1340,7 +1481,7 @@ function frame(now){
   const pr={m:0,a:0},upd=()=>prog(pr.m*.75+pr.a*.25);
   const[mapRaw,apRaw]=await Promise.all([getJSON('map.json',0,1,f=>{pr.m=f;upd()}),getJSON('airports.json',0,1,f=>{pr.a=f;upd()})]);
   MAP=prepMap(mapRaw);
-  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8]||[],x:MX(a[6]),y:MY(a[5])}));
+  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8]||[],e:a[9]??null,x:MX(a[6]),y:MY(a[5])}));
   buildRwyGrid();for(const A of AP)BY[A.i]=A;LARGE=AP.filter(A=>A.L);for(const A of LARGE)(BYCT[A.ct]||(BYCT[A.ct]=[])).push(A);
   S.pins=S.pins.filter(c=>BY[c]);
  }catch(err){$('loadT').textContent='MAP FAILED TO LOAD · RELOAD TO RETRY';console.error(err);return}
@@ -1365,7 +1506,7 @@ function frame(now){
  hud();requestAnimationFrame(frame);
  let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{layout();tkLayout()})}).observe(st);
  if(document.fonts)document.fonts.ready.then(()=>{TK.dirty=true});
- window.__radar={S,cam,FEED,feedState,VIEW,planes:()=>planes,live:()=>livePl,flyTo,tick:()=>TK.text,RWG,RWACT,BY,REL};
+ window.__radar={S,cam,FEED,feedState,VIEW,planes:()=>planes,live:()=>livePl,flyTo,tick:()=>TK.text,RWG,RWACT,BY,REL,select:q=>{selP=q;selA=null;card()}};
 })();
 }
 </script>

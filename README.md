@@ -12,6 +12,14 @@ A calm LED dot-matrix flight radar for an ambient screen. Real aircraft position
 
 Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings saved by earlier versions keep working; unknown or invalid values fall back to defaults.
 
+### Flight deck
+
+Selecting an aircraft opens a small MCDU-style panel (toggle with **Flight deck** or `D`):
+
+- **Autopilot, as reported by the aircraft:** autopilot on/off and modes (LNAV, VNAV, ALT, APP), selected altitude and heading, IAS/Mach, wind, bank, QNH. These come from what the aircraft broadcasts (more often in Europe than in the US) via the relay's `/hex` lookup; anything not broadcast shows `----`.
+- **Approach, estimated:** the runway it is lined up with, distance, height above or below a 3° path (using OurAirports field elevation and the aircraft's QNH), a track-up navigation display and a vertical profile. "ILS" is shown only when the aircraft broadcasts approach mode.
+- Flight plans are not broadcast, so no waypoints are shown for real flights. Simulated flights show a simulated flight plan and modes.
+
 ### Feed states (top-left badge)
 
 | Badge | Meaning |
@@ -28,6 +36,7 @@ Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings sav
 - `map.json` – world base map (Natural Earth 110m/50m land, lakes, borders, state lines, cities)
 - `tiles/` – 10°×10° Natural Earth 10m detail tiles, loaded on demand when zoomed in
 - `scripts/build_map.py` – rebuilds `map.json` and `tiles/` from Natural Earth GeoJSON
+- `scripts/add_elevations.py` – adds OurAirports field elevations to `airports.json`
 - `scripts/fetch.py` + `.github/workflows/live-data.yml` – the live data updater
 - `relay/` – optional Cloudflare Worker for seconds-old positions in view
 
