@@ -20,6 +20,8 @@ Selecting an aircraft opens a small MCDU-style panel (toggle with **Flight deck*
 - **Approach, estimated:** the runway it is lined up with, distance, height above or below a 3° path (using OurAirports field elevation and the aircraft's QNH), a track-up navigation display and a vertical profile. "ILS" is shown only when the aircraft broadcasts approach mode.
 - Flight plans are not broadcast, so no waypoints are shown for real flights. Simulated flights show a simulated flight plan and modes.
 
+The default **Flight deck** theme uses navigation-display colours: the selected flight plan and every final approach in magenta, waypoints as magenta diamonds, airports and descending traffic in cyan, climbing traffic in green and cruising traffic in white. For real flights the only diamonds are the destination and an estimated final fix (`FF` + runway) 5 nm out on the approach. Other themes (Amber, Phosphor, Ice and the rest) are under Settings.
+
 ### Feed states (top-left badge)
 
 | Badge | Meaning |
