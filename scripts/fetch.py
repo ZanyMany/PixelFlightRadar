@@ -8,13 +8,11 @@ Files published on the `data` branch (one amended commit, force-pushed):
                       ground_speed_kt, track_deg, vertical_rate_fpm, position_time,
                       category, route, emergency]
                emergency is adsb.lol's emergency status (e.g. "general", "nordo") or "".
-               route is "ORG-DST" (IATA) only when adsb.lol's route database has a plausible
-               route for the callsign at the aircraft's position, otherwise "".
+               route is "ORG-DST" (IATA) only when the VRS standing-data route for the
+               callsign is consistent with the aircraft's position and track, otherwise "".
   trails.json  {"now":<unix s>, "tr":{hex:[t0, lat0, lon0, dt, dlat, dlon, ...]}}
                recent reported positions (never extrapolated). t0 is seconds before `now`,
                lat/lon are 1/1000 degree; following triples are deltas from the previous one.
-  routes.json  callsign -> [route or "", looked-up time]; a cache so each callsign is only
-               looked up a few times a day.
 
 Only on the main branch (or with PUBLISH=1) is anything pushed; otherwise: the files are written to out/.
 """
@@ -32,17 +30,11 @@ UA = {"User-Agent": f"PixelFlightRadar (github.com/{REPO})"}
 TRAIL_MIN_GAP = 45        # seconds between stored trail points
 TRAIL_KEEP = 20 * 60      # seconds of trail history kept
 TRAIL_MAX = 20            # points per aircraft
-ROUTE_TTL = 6 * 3600      # re-check a callsign's route after this long
-ROUTE_MISS_TTL = 2 * 3600
-ROUTE_BATCH = 100
-ROUTE_PER_CYCLE = 300     # at most this many callsigns looked up per cycle
-AIRLINE_CS = re.compile(r"^[A-Z]{3}[0-9][0-9A-Z]{0,4}$")
 
 cfg = json.load(open("config.json"))
 radius = min(250, int(cfg.get("radius_nm", 250)))
 
 trails = {}   # hex -> [[ts, lat, lon], ...]
-routes = {}   # callsign -> [route, looked_up]
 
 
 class RateLimited(Exception):
@@ -86,19 +78,17 @@ def http_json(url, body=None, headers=None, timeout=25, tries=2):
 
 
 def load_previous():
-    """Carry trails and the route cache over from the last run via the GitHub API (not the CDN)."""
+    """Carry trails over from the last run via the GitHub API (not the CDN)."""
     if not (TOKEN and REPO):
         return
     hdr = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github.raw+json"}
-    for name in ("trails.json", "routes.json"):
+    for name in ("trails.json",):
         try:
             d = http_json(f"https://api.github.com/repos/{REPO}/contents/{name}?ref=data", headers=hdr, tries=1)
         except Exception as e:
             print(f"no previous {name}: {e}")
             continue
-        if name == "routes.json" and isinstance(d, dict):
-            routes.update({k: v for k, v in d.items() if isinstance(v, list) and len(v) == 2})
-        elif name == "trails.json" and isinstance(d, dict):
+        if isinstance(d, dict):
             now = d.get("now", 0)
             for h, enc in d.get("tr", {}).items():
                 pts, t, la, lo = [], 0, 0, 0
@@ -110,10 +100,10 @@ def load_previous():
                     pts.append([round(t, 1), la / 1000, lo / 1000])
                 if pts:
                     trails[h] = pts
-    print(f"carried over {len(trails)} trails, {len(routes)} cached routes")
+    print(f"carried over {len(trails)} trails")
 
 
-GAP_MIN, GAP_MAX = 1.0, 6.0
+GAP_MIN, GAP_MAX = 0.6, 6.0
 gap = GAP_MIN             # seconds between requests to adsb.lol, adapted to rate limiting
 previous = {}             # hex -> row from the last published snapshot
 
@@ -193,64 +183,146 @@ def dist_nm(a, b):
     return 6875.5 * math.asin(min(1, math.sqrt(h)))
 
 
-def pick_leg(airports, pos):
-    """For multi-leg routes keep the leg the aircraft is most plausibly flying."""
-    best, bd = None, 1e18
-    for a, b in zip(airports, airports[1:]):
-        if not (a.get("iata") and b.get("iata")):
+def bearing(a, b):
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    dl = math.radians(b[1] - a[1])
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+# ---------- routes ----------
+# Route data: the Virtual Radar Server standing data (the same files adsb.lol serves routes from).
+# A route is only published when the aircraft is where that route says it should be: inside a
+# narrow corridor between the two airports and, away from them, heading for the destination.
+VRS_BULK = "https://vrs-standing-data.adsb.lol/"
+VRS_GH = "https://raw.githubusercontent.com/vradarserver/standing-data/main/"
+route_db = {}        # normalised callsign -> "ICAO-ICAO[-ICAO]"
+airport_db = {}      # ICAO/code -> (iata, lat, lon)
+gh_loaded = set()    # per-file fallback: files already fetched
+bulk_ok = False
+CS_RE = re.compile(r"^([A-Z]{3})(\d[A-Z0-9]*)$")
+
+
+def norm_callsign(cs):
+    m = CS_RE.match(cs)
+    if not m:
+        return None
+    code, num = m.groups()
+    num = num.lstrip("0")
+    if not num or not num[0].isdigit():
+        num = "0" + num
+    if len(num) > 4 or not re.match(r"^\d+[A-Z]{0,2}$", num):
+        return None
+    return code + num
+
+
+def http_text(url, timeout=60):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        raw = r.read()
+    if url.endswith(".gz"):
+        import gzip
+        raw = gzip.decompress(raw)
+    return raw.decode("utf-8-sig", "replace")
+
+
+def parse_routes(text):
+    for line in text.splitlines():
+        f = line.split(",")
+        if len(f) >= 5 and f[0] != "Callsign" and f[4] and f[4] != "unknown":
+            route_db[f[0]] = f[4].strip().strip('"')
+
+
+def parse_airports(text):
+    import csv, io
+    for f in csv.reader(io.StringIO(text)):
+        if len(f) >= 8 and f[0] != "Code":
+            try:
+                airport_db[f[0]] = (f[3], float(f[6]), float(f[7]))
+            except ValueError:
+                pass
+
+
+def load_route_data():
+    global bulk_ok
+    try:
+        parse_routes(http_text(VRS_BULK + "routes.csv.gz"))
+        parse_airports(http_text(VRS_BULK + "airports.csv.gz"))
+        bulk_ok = len(route_db) > 1000 and len(airport_db) > 1000
+    except Exception as e:
+        print("route data (bulk):", e)
+    print(f"route data: {len(route_db)} routes, {len(airport_db)} airports"
+          + ("" if bulk_ok else "; falling back to per-airline files"))
+
+
+def gh_file(path, parser):
+    if path in gh_loaded:
+        return
+    gh_loaded.add(path)
+    try:
+        parser(http_text(VRS_GH + path, timeout=20))
+    except Exception:
+        pass
+
+
+def lookup_route_fallback(norm, budget):
+    """Per-file lookups from the standing-data repository when the bulk files are unavailable."""
+    code, digit = norm[:3], norm[3]
+    for path in (f"routes/schema-01/{code[0]}/{code}-all.csv", f"routes/schema-01/{code[0]}/{code}-{digit}.csv"):
+        if norm in route_db:
+            break
+        if path not in gh_loaded:
+            if budget[0] <= 0:
+                return
+            budget[0] -= 1
+            gh_file(path, parse_routes)
+    for ap in route_db.get(norm, "").split("-"):
+        if ap and ap not in airport_db and budget[0] > 0:
+            p = f"airports/schema-01/{ap[0]}/{ap[:2]}.csv"
+            if p not in gh_loaded:
+                budget[0] -= 1
+                gh_file(p, parse_airports)
+
+
+def plausible_leg(codes, pos, trk):
+    best, bx = None, 1e18
+    for a, b in zip(codes, codes[1:]):
+        A, B = airport_db.get(a), airport_db.get(b)
+        if not (A and B and A[0] and B[0]):
             continue
-        A, B = (a["lat"], a["lon"]), (b["lat"], b["lon"])
-        excess = dist_nm(A, pos) + dist_nm(pos, B) - dist_nm(A, B)
-        if excess < bd:
-            best, bd = f"{a['iata']}-{b['iata']}", excess
+        pa, pb = (A[1], A[2]), (B[1], B[2])
+        ab = dist_nm(pa, pb)
+        if ab < 40:
+            continue
+        ap, pb_d = dist_nm(pa, pos), dist_nm(pos, pb)
+        excess = ap + pb_d - ab
+        if excess > max(25, 0.07 * ab):
+            continue
+        if ap > 25 and pb_d > 40 and abs((bearing(pos, pb) - trk + 540) % 360 - 180) > 50:
+            continue
+        if excess < bx:
+            best, bx = f"{A[0]}-{B[0]}", excess
     return best or ""
 
 
 def lookup_routes(data):
-    now = time.time()
-    want = []
-    for row in data["ac"]:
-        cs = row[1]
-        if not AIRLINE_CS.match(cs) or row[6] < 0:
-            continue
-        c = routes.get(cs)
-        if c and now - c[1] < (ROUTE_TTL if c[0] else ROUTE_MISS_TTL):
-            continue
-        want.append({"callsign": cs, "lat": row[4], "lng": row[5]})
-    want = want[:ROUTE_PER_CYCLE]
+    budget = [0 if bulk_ok else 40]
     found = 0
-    for i in range(0, len(want), ROUTE_BATCH):
-        batch = want[i:i + ROUTE_BATCH]
-        try:
-            res = http_json("https://api.adsb.lol/api/0/routeset", body={"planes": batch}, timeout=30, tries=1)
-        except RateLimited as e:
-            print("routeset:", e)
-            break
-        except Exception as e:
-            print("routeset:", e)
-            break
-        got = {}
-        for r in res if isinstance(res, list) else []:
-            if not isinstance(r, dict) or not r.get("callsign"):
-                continue
-            pos = next(((p["lat"], p["lng"]) for p in batch if p["callsign"] == r["callsign"]), None)
-            ok = r.get("plausible") in (True, 1, "1", "true")
-            aps = [a for a in (r.get("_airports") or []) if isinstance(a, dict) and "lat" in a and "lon" in a]
-            got[r["callsign"]] = pick_leg(aps, pos) if ok and pos and len(aps) >= 2 else ""
-        for p in batch:
-            route = got.get(p["callsign"], "")
-            routes[p["callsign"]] = [route, round(now)]
-            found += bool(route)
-        time.sleep(2)
-    for k in [k for k, v in routes.items() if now - v[1] > 86400]:
-        del routes[k]
     for row in data["ac"]:
-        c = routes.get(row[1])
-        if c and c[0]:
-            row[12] = c[0]
-        elif row[12] and not c:
-            row[12] = ""
-    return len(want), found
+        row[12] = ""
+        if row[6] < 0 or row[7] < 80:          # on the ground or slow: no route shown
+            continue
+        norm = norm_callsign(row[1])
+        if not norm:
+            continue
+        if not bulk_ok and norm not in route_db:
+            lookup_route_fallback(norm, budget)
+        codes = route_db.get(norm)
+        if not codes:
+            continue
+        row[12] = plausible_leg(codes.split("-"), (row[4], row[5]), row[8])
+        found += bool(row[12])
+    return found
 
 
 def update_trails(data):
@@ -309,6 +381,7 @@ def publish(files):
 
 def main():
     load_previous()
+    load_route_data()
     start = time.time()
     while True:
         t0 = time.time()
@@ -317,18 +390,17 @@ def main():
             print("no aircraft received; not publishing an empty snapshot")
         else:
             try:
-                asked, found = lookup_routes(data)
+                found = lookup_routes(data)
             except Exception as e:  # routes are optional
-                asked, found = 0, 0
+                found = 0
                 print("routes failed:", e)
             tr = update_trails(data)
             previous.clear()
             previous.update({row[0]: row for row in data["ac"]})
             try:
-                publish({"live.json": data, "trails.json": tr, "routes.json": routes})
-                n_routes = sum(1 for r in data["ac"] if r[12])
-                print(f"published {len(data['ac'])} aircraft, {n_routes} with routes "
-                      f"(looked up {asked}, found {found}), {len(tr['tr'])} trails in {time.time() - t0:.0f}s")
+                publish({"live.json": data, "trails.json": tr})
+                print(f"published {len(data['ac'])} aircraft, {found} with plausible routes, "
+                      f"{len(tr['tr'])} trails in {time.time() - t0:.0f}s")
             except subprocess.CalledProcessError as e:
                 print("push failed:", e.stderr.decode()[-400:])
         if time.time() - start + EVERY > RUN_SECONDS:
