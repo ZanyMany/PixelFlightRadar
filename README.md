@@ -22,6 +22,14 @@ Selecting an aircraft opens a small MCDU-style panel (toggle with **Flight deck*
 
 The default **Flight deck** theme uses navigation-display colours: the selected flight plan and every final approach in magenta, waypoints as magenta diamonds, airports and descending traffic in cyan, climbing traffic in green and cruising traffic in white. For real flights the only diamonds are the destination and an estimated final fix (`FF` + runway) 5 nm out on the approach. Other themes (Sunset, Amber, Phosphor, Ice and the rest) are under Settings. Sunset borrows a city dusk: orange horizon coastline, blue-teal cruising traffic, gold climbs and rose approaches.
 
+### Close-up airports
+
+Zoom right in (past about 10.8) and airports turn into diagrams:
+
+- Runways at their real width with centreline and threshold markings, from OurAirports (width, lighting, displaced thresholds).
+- **Runways not in use** keep faded edge and threshold lights. **Runways in use** light up and glow: white edge lights (amber over the last 2000 ft), centreline lights going red near the end, a green threshold with wing bars, red end lights, approach lights with sequenced flashers and PAPI lights beside the touchdown zone. Live, a runway counts as in use for 20 minutes after an approach or departure on it is seen; simulated, it follows the pinned airport's configuration.
+- Terminals, aprons and taxiways (with centreline lights when very close) from OpenStreetMap, in `apt/<IATA>.json`, loaded only when you zoom in on that airport. Only airports with a file show them.
+
 ### Feed states (top-left badge)
 
 | Badge | Meaning |
@@ -64,10 +72,14 @@ Publishing only happens from `main` (or with `PUBLISH=1`); runs on other branche
 
 Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable it from the Actions tab if live data stops.
 
+## Airport detail
+
+`scripts/build_airport_detail.py` adds the runway details to `airports.json` and builds `apt/<IATA>.json` for the major airports from a public Overpass server (see the script's header for usage; `--runways-only` skips the diagrams).
+
 ## Rebuilding the map
 
 Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_50m_land`, `ne_50m_lakes`, `ne_50m_admin_0_boundary_lines_land`, `ne_50m_admin_1_states_provinces_lines`, `ne_10m_land`, `ne_10m_minor_islands`, `ne_10m_lakes`, `ne_10m_admin_0_boundary_lines_land`, `ne_10m_populated_places_simple`, then run `python3 scripts/build_map.py <folder>` (needs `shapely`).
 
 ## Credits
 
-Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain).
+Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
