@@ -16,8 +16,8 @@ Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings sav
 
 | Badge | Meaning |
 | --- | --- |
-| `LIVE · 40 S` | Live snapshot, under 4 minutes old (age shown) |
-| `DELAYED · 7 MIN` | Snapshot 4–10 minutes old; low and slow aircraft are hidden because their extrapolated positions would be unreliable |
+| `LIVE · 40 S` | Live snapshots are arriving on schedule (age of the newest shown; at least 4 minutes allowed, more when the updater reports a longer cycle) |
+| `DELAYED · 7 MIN` | The next snapshot is overdue (up to about 10 minutes); low and slow aircraft are hidden because their extrapolated positions would be unreliable |
 | `OFFLINE · SIMULATED` | No usable live data; the map shows simulated traffic until the feed recovers (it keeps retrying with backoff) |
 | `SIMULATED` | Simulated traffic chosen in settings |
 
@@ -32,11 +32,13 @@ Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings sav
 
 ## Live data pipeline
 
-The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and is restarted by a 10-minute schedule (jobs queue rather than overlap). Each cycle it writes to the `data` branch:
+The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and each job queues the next one when it finishes (jobs queue rather than overlap). A 10-minute schedule restarts the chain if it ever breaks; GitHub's scheduler alone is not reliable enough, as it can go hours without firing. Each cycle it writes to the `data` branch:
 
 - `live.json` – `{"v":2,"now","every","ac":[...]}`, one row per aircraft:
   `[hex, callsign, type, registration, lat, lon, alt_ft (-1 = on ground), ground_speed_kt, track, vertical_rate_fpm, position_time, category, route, emergency]`
 - `trails.json` – the last ~20 minutes of reported positions per aircraft (delta-encoded), used for trails.
+
+The page reads these files through GitHub's API, because raw.githubusercontent.com caches them for up to 5 minutes. Unchanged files cost nothing against the API's limit of 60 requests an hour per visitor; if that limit is reached, the page falls back to the raw URL for 15 minutes.
 
 Being rate limited (HTTP 429) slows polling down instead of retrying immediately; areas that fail in a cycle carry over their aircraft only if those positions are still recent. An empty snapshot is never published.
 

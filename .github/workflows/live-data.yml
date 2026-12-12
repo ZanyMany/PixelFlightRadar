@@ -2,7 +2,9 @@ name: Live flight data
 # Each run loops for ~29 minutes, publishing a snapshot about once a minute.
 # Runs share a concurrency group without cancelling, so a newly scheduled run waits and
 # takes over as soon as the previous one ends. GitHub's cron is often late by several
-# minutes; triggering every 10 minutes for 29-minute runs keeps a run queued at all times.
+# minutes, and on some repositories it does not fire for hours, so each run on main also
+# queues the next one itself when it finishes (workflow_dispatch). The schedule is a backup
+# that restarts the chain if it ever breaks.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -12,6 +14,7 @@ on:
     paths: ['scripts/fetch.py', 'config.json', '.github/workflows/live-data.yml']
 permissions:
   contents: write
+  actions: write   # lets a run queue the next run
 concurrency:
   group: live-data-${{ github.ref }}
   cancel-in-progress: false
@@ -21,6 +24,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Note start time
+        run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Fetch and publish live positions
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -28,3 +33,14 @@ jobs:
           RUN_SECONDS: ${{ github.ref == 'refs/heads/main' && '1740' || '150' }}
           EVERY: '60'
         run: python3 scripts/fetch.py
+      - name: Queue the next run
+        # Only on main, and only after a full-length run, so a run that fails early cannot
+        # start a rapid loop. While a run is queued, GitHub keeps at most one more pending.
+        if: always() && github.ref == 'refs/heads/main' && env.STARTED != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ran=$(( $(date +%s) - STARTED ))
+          if [ "$ran" -lt 1200 ]; then echo "ran only ${ran}s; not chaining"; exit 0; fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/live-data.yml/dispatches" -f ref=main
+          echo "queued the next run"
