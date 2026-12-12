@@ -16,7 +16,7 @@ Files published on the `data` branch (one amended commit, force-pushed):
 
 Only on the main branch (or with PUBLISH=1) is anything pushed; otherwise: the files are written to out/.
 """
-import json, math, os, re, subprocess, time, urllib.error, urllib.request
+import json, math, os, queue, re, subprocess, threading, time, urllib.error, urllib.request
 
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", "540"))
 EVERY = int(os.environ.get("EVERY", "60"))
@@ -104,64 +104,102 @@ def load_previous():
 
 
 GAP_MIN, GAP_MAX = 0.6, 6.0
-gap = GAP_MIN             # seconds between requests to adsb.lol, adapted to rate limiting
+gaps = {"adsb.lol": GAP_MIN, "adsb.fi": 1.1}   # seconds between requests per source, adapted to rate limiting
 previous = {}             # hex -> row from the last published snapshot
 
 
+# Two free sources serve the same kind of data with separate rate limits, so the areas are
+# split between them and polled in parallel, each source paced on its own. An area a source
+# fails is retried once on the other one.
+SOURCES = {
+    "adsb.lol": ("https://api.adsb.lol/v2/point/{lat}/{lon}/{r}", 0.6),
+    "adsb.fi": ("https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{r}", 1.1),   # documented limit: 1 request/s
+}
+
+
+def to_row(a, now):
+    seen = a.get("seen_pos", 0) or 0
+    if "lat" not in a or "lon" not in a or "hex" not in a or seen > 120:
+        return None
+    alt = a.get("alt_baro", a.get("alt_geom"))
+    if alt == "ground":
+        alt = -1
+    elif not isinstance(alt, (int, float)):
+        alt = 0
+    emer = a.get("emergency")
+    trk = a.get("track", a.get("true_heading", a.get("mag_heading")))
+    rate = a.get("baro_rate", a.get("geom_rate"))
+    return [
+        a["hex"].replace("~", ""),
+        (a.get("flight") or "").strip(),
+        a.get("t", "") or "",
+        a.get("r", "") or "",
+        round(a["lat"], 4),
+        round(a["lon"], 4),
+        int(alt),
+        round(a.get("gs", 0) or 0),
+        round(trk or 0),
+        int(rate or 0),
+        round(now - seen, 1),
+        a.get("category", "") or "",
+        "",
+        emer if emer not in ("none", None) else "",
+    ]
+
+
 def grab():
-    global gap
-    planes, newest, failed = {}, 0, []
-    for name, lat, lon in cfg["points"]:
-        try:
-            d = http_json(f"https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}")
-            gap = max(GAP_MIN, gap * 0.9)
-        except RateLimited as e:
-            failed.append(name)
-            gap = min(GAP_MAX, gap * 1.6)
-            time.sleep(e.wait)
-            continue
-        except Exception as e:
-            failed.append(name)
-            print(f"{name}: {e}")
-            continue
-        finally:
-            time.sleep(gap)
-        now = (d.get("now") or time.time() * 1000) / 1000
-        newest = max(newest, now)
-        for a in d.get("ac", []):
-            if "lat" not in a or "lon" not in a or "hex" not in a:
+    planes, failed, lock = {}, [], threading.Lock()
+    newest = [0]
+    todo = {name: queue.Queue() for name in SOURCES}
+    names = list(SOURCES)
+    for i, p in enumerate(cfg["points"]):
+        todo[names[i % len(names)]].put((p, False))
+
+    def work(src, q):
+        url, gmin = SOURCES[src]
+        other = next(n for n in names if n != src)
+        while True:
+            try:
+                (name, lat, lon), retried = q.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                d = http_json(url.format(lat=lat, lon=lon, r=radius))
+                gaps[src] = max(gmin, gaps[src] * 0.9)
+            except Exception as e:
+                if isinstance(e, RateLimited):
+                    gaps[src] = min(GAP_MAX, gaps[src] * 1.6)
+                    time.sleep(e.wait)
+                else:
+                    print(f"{name} via {src}: {e}")
+                with lock:
+                    if retried:
+                        failed.append(name)
+                    else:
+                        todo[other].put(((name, lat, lon), True))
                 continue
-            seen = a.get("seen_pos", 0) or 0
-            if seen > 120:
-                continue
-            ts = round(now - seen, 1)
-            h = a["hex"]
-            if h in planes and planes[h][10] >= ts:
-                continue
-            alt = a.get("alt_baro", a.get("alt_geom"))
-            if alt == "ground":
-                alt = -1
-            elif not isinstance(alt, (int, float)):
-                alt = 0
-            emer = a.get("emergency")
-            trk = a.get("track", a.get("true_heading", a.get("mag_heading")))
-            rate = a.get("baro_rate", a.get("geom_rate"))
-            planes[h] = [
-                h,
-                (a.get("flight") or "").strip(),
-                a.get("t", "") or "",
-                a.get("r", "") or "",
-                round(a["lat"], 4),
-                round(a["lon"], 4),
-                int(alt),
-                round(a.get("gs", 0) or 0),
-                round(trk or 0),
-                int(rate or 0),
-                ts,
-                a.get("category", "") or "",
-                "",
-                emer if emer not in ("none", None) else "",
-            ]
+            finally:
+                time.sleep(gaps[src])
+            now = d.get("now") or time.time() * 1000
+            now = now / 1000 if now > 1e11 else now
+            with lock:
+                newest[0] = max(newest[0], now)
+                for a in d.get("ac") or d.get("aircraft") or []:
+                    row = to_row(a, now)
+                    if row and not (row[0] in planes and planes[row[0]][10] >= row[10]):
+                        planes[row[0]] = row
+
+    # each source works through its own areas, then takes over any the other hasn't reached
+    def run(src):
+        work(src, todo[src])
+        work(src, todo[next(n for n in names if n != src)])
+
+    threads = [threading.Thread(target=run, args=(n,)) for n in names]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    newest = newest[0]
     snap_now = round(newest or time.time(), 1)
     carried = 0
     if failed:
@@ -172,7 +210,7 @@ def grab():
             if h not in planes and snap_now - row[10] <= 150:
                 planes[h] = row
                 carried += 1
-        print(f"{len(failed)} regions failed ({', '.join(failed)}); carried {carried} recent aircraft; gap {gap:.1f}s")
+        print(f"{len(failed)} regions failed ({', '.join(failed)}); carried {carried} recent aircraft; gaps " + ", ".join(f"{k} {v:.1f}s" for k, v in gaps.items()))
     # "every" tells the page when to expect the next snapshot: the real cycle length, which
     # is longer than EVERY when polling all areas takes longer than that.
     return {"v": 2, "now": snap_now, "every": max(EVERY, round(last_cycle)), "ac": list(planes.values())}

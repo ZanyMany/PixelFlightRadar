@@ -29,10 +29,15 @@ Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings sav
 - `tiles/` – 10°×10° Natural Earth 10m detail tiles, loaded on demand when zoomed in
 - `scripts/build_map.py` – rebuilds `map.json` and `tiles/` from Natural Earth GeoJSON
 - `scripts/fetch.py` + `.github/workflows/live-data.yml` – the live data updater
+- `relay/` – optional Cloudflare Worker for seconds-old positions in view
+
+## Live relay (optional)
+
+For positions only seconds old in the area you're looking at, set up the free Cloudflare Worker in [`relay/`](relay/README.md) and add its address to `config.json` as `"relay"`. The page then polls it every 5 seconds for every aircraft around the view (adsb.lol, falling back to adsb.fi), and uses the snapshot below for everywhere else. Browsers can't call those APIs directly because they don't send CORS headers.
 
 ## Live data pipeline
 
-The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and each job queues the next one when it finishes (jobs queue rather than overlap). A 10-minute schedule restarts the chain if it ever breaks; GitHub's scheduler alone is not reliable enough, as it can go hours without firing. Each cycle it writes to the `data` branch:
+The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area each minute, split between the adsb.lol and adsb.fi APIs in parallel (about 40 s for all 38 areas), and each job queues the next one when it finishes (jobs queue rather than overlap). A 10-minute schedule restarts the chain if it ever breaks; GitHub's scheduler alone is not reliable enough, as it can go hours without firing. Each cycle it writes to the `data` branch:
 
 - `live.json` – `{"v":2,"now","every","ac":[...]}`, one row per aircraft:
   `[hex, callsign, type, registration, lat, lon, alt_ft (-1 = on ground), ground_speed_kt, track, vertical_rate_fpm, position_time, category, route, emergency]`
@@ -54,4 +59,4 @@ Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_
 
 ## Credits
 
-Aircraft data: [adsb.lol](https://adsb.lol) (ODbL). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain).
+Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain).
