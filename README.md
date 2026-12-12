@@ -1,8 +1,55 @@
 # Pixel Flight Radar
 
-A calm LED dot-matrix flight radar. Real aircraft positions from [adsb.lol](https://adsb.lol) (ODbL), refreshed about once a minute by a GitHub Action that publishes `live.json` to the `data` branch. Between updates, every plane keeps moving along its real heading and speed.
+A calm LED dot-matrix flight radar for an ambient screen. Real aircraft positions come from [adsb.lol](https://adsb.lol) (ODbL), published about once a minute by a GitHub Action. Between updates every aircraft keeps moving along its last reported track and speed, for a limited time; anything not heard from for too long fades out. A simulated world of traffic is always available, and is always labelled as simulated.
 
-- `index.html` – the radar page (GitHub Pages)
-- `config.json` – the areas the live feed covers (`[name, lat, lon]`, 250 nm each)
-- `scripts/fetch.py` + `.github/workflows/live-data.yml` – the data updater
-- Map: Natural Earth via world-atlas. Airports and runways: OurAirports.
+## Using it
+
+- Drag to pan, scroll or pinch to zoom, double-click / double-tap to zoom in.
+- Click an aircraft for its card (callsign, operator, type, registration, reported altitude/speed/track and how old that report is). **Follow** keeps it centred.
+- Click an airport for runways and current activity; pin airports from the settings panel (⚙ or `S`).
+- Ambient mode (`A`) hides the controls, shows a large clock and slowly tours your pinned airports.
+- Press `?` for all keyboard shortcuts.
+
+Settings are kept in the browser's localStorage (`pixel-radar-gh`). Settings saved by earlier versions keep working; unknown or invalid values fall back to defaults.
+
+### Feed states (top-left badge)
+
+| Badge | Meaning |
+| --- | --- |
+| `LIVE · 40 S` | Live snapshot, under 4 minutes old (age shown) |
+| `DELAYED · 7 MIN` | Snapshot 4–10 minutes old; low and slow aircraft are hidden because their extrapolated positions would be unreliable |
+| `OFFLINE · SIMULATED` | No usable live data; the map shows simulated traffic until the feed recovers (it keeps retrying with backoff) |
+| `SIMULATED` | Simulated traffic chosen in settings |
+
+## Files
+
+- `index.html` – the whole radar page (GitHub Pages, no build step)
+- `config.json` – areas the live feed covers (`[name, lat, lon]`, 250 nm radius each)
+- `map.json` – world base map (Natural Earth 110m/50m land, lakes, borders, state lines, cities)
+- `tiles/` – 10°×10° Natural Earth 10m detail tiles, loaded on demand when zoomed in
+- `scripts/build_map.py` – rebuilds `map.json` and `tiles/` from Natural Earth GeoJSON
+- `scripts/fetch.py` + `.github/workflows/live-data.yml` – the live data updater
+
+## Live data pipeline
+
+The workflow runs `scripts/fetch.py` for about 29 minutes per job, polling every coverage area of the adsb.lol API each minute, and is restarted by a 10-minute schedule (jobs queue rather than overlap). Each cycle it writes to the `data` branch:
+
+- `live.json` – `{"v":2,"now","every","ac":[...]}`, one row per aircraft:
+  `[hex, callsign, type, registration, lat, lon, alt_ft (-1 = on ground), ground_speed_kt, track, vertical_rate_fpm, position_time, category, route, emergency]`
+- `trails.json` – the last ~20 minutes of reported positions per aircraft (delta-encoded), used for trails.
+
+Being rate limited (HTTP 429) slows polling down instead of retrying immediately; areas that fail in a cycle carry over their aircraft only if those positions are still recent. An empty snapshot is never published.
+
+**Routes** (`"LHR-JFK"`) come from the community [VRS standing data](https://github.com/vradarserver/standing-data) callsign database. They are often wrong, so one is shown only when the aircraft's position and track fit that route's great circle; otherwise the route is left empty and the page draws none. The page always labels routes as coming from that database.
+
+Publishing only happens from `main` (or with `PUBLISH=1`); runs on other branches are dry runs that write to `out/`. `python3 scripts/fetch.py` with `PUBLISH=0` does a local dry run, and the page served from `localhost` reads `out/`.
+
+Note: GitHub disables scheduled workflows after 60 days without repository activity; re-enable it from the Actions tab if live data stops.
+
+## Rebuilding the map
+
+Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_50m_land`, `ne_50m_lakes`, `ne_50m_admin_0_boundary_lines_land`, `ne_50m_admin_1_states_provinces_lines`, `ne_10m_land`, `ne_10m_minor_islands`, `ne_10m_lakes`, `ne_10m_admin_0_boundary_lines_land`, `ne_10m_populated_places_simple`, then run `python3 scripts/build_map.py <folder>` (needs `shapely`).
+
+## Credits
+
+Aircraft data: [adsb.lol](https://adsb.lol) (ODbL). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain).

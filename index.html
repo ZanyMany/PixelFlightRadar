@@ -2,173 +2,319 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050302">
 <title>Pixel flight radar</title>
-<meta name="claude:search" content="A calm, ambient world flight radar drawn as a fine glowing LED dot-matrix billboard. Pan and zoom a pixel world map, pin real airports and watch real live planes (or simulated traffic) approach, land, take off and cruise along great-circle routes with fading trails and tiny dot-font tags. Tap planes or airports for details; a split-flap ticker announces landings and departures. Like an airport departure board crossed with a radar screen.">
+<meta name="description" content="An ambient world flight radar drawn as a glowing LED dot-matrix display. Live ADS-B aircraft or simulated traffic, airports, routes and a split-flap ticker.">
+<meta name="claude:search" content="A calm, ambient world flight radar drawn as a fine glowing LED dot-matrix display. Pan and zoom a pixel world map, pin real airports and watch real live planes (or clearly labelled simulated traffic) approach, land, take off and cruise along great-circle routes with fading trails and tiny dot-font tags. A split-flap ticker announces landings and departures. Themes, ambient mode and airport tours for leaving it running on a big screen.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Doto:wght@700;900&family=VT323&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--c:#ffb000;--c2:#ffecbe;--bg:#040302}
+:root{color-scheme:dark;--c:#ffb000;--c2:#ffe2aa;--bg:#050302;--line:color-mix(in srgb,var(--c) 30%,transparent);--soft:color-mix(in srgb,var(--c) 12%,transparent)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--c);overflow:hidden}
 body{font:20px/1.2 VT323,ui-monospace,monospace;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .big{font-family:Doto,VT323,monospace;font-weight:900}
 button,input{font:inherit;color:inherit;background:none;border:0}
 button{cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
-.box{background:rgba(0,0,0,.84);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.box{background:rgba(0,0,0,.82);border:1px solid var(--line);border-radius:4px}
+.ui{transition:opacity .9s ease}
+body.idle .ui{opacity:0;pointer-events:none}
+body.idle #stage{cursor:none}
+body.ambient .noamb{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
 
-<style>
+/* stage */
 #stage{position:fixed;inset:0;touch-action:none;cursor:grab}
 #stage.drag{cursor:grabbing}
+#stage.hover{cursor:pointer}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#glow{filter:blur(3px) brightness(1.5);opacity:.6;mix-blend-mode:screen;pointer-events:none}
-#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.6))}
-#load{position:fixed;inset:0;display:grid;place-items:center;font-size:28px;letter-spacing:.05em;pointer-events:none}
-</style>
-<div id="stage"><canvas id="bg"></canvas><canvas id="dots"></canvas><canvas id="glow"></canvas><div id="vig"></div></div>
-<div id="load" class="big">LOADING MAP</div>
+#crt{position:absolute;inset:0;pointer-events:none;display:none;background:repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
+body.crt #crt{display:block}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 125% 105% at 50% 50%,transparent 58%,rgba(0,0,0,.55))}
+body.crt #vig{background:radial-gradient(ellipse 115% 100% at 50% 50%,transparent 48%,rgba(0,0,0,.78))}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;pointer-events:none;font-size:26px;letter-spacing:.08em}
+#load .bar{width:min(320px,70vw);height:6px;background:var(--soft);border-radius:1px;overflow:hidden}
+#load .bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 10px var(--c);transition:width .2s}
 
-<style>
-header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));pointer-events:none;text-shadow:0 0 14px color-mix(in srgb,var(--c) 50%,transparent)}
-.code{font-size:clamp(40px,9vw,72px);line-height:.85;letter-spacing:.03em}
-.sub{color:var(--c2);opacity:.7;margin-top:8px;font-size:18px;max-width:52vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.clock{font-size:clamp(36px,8.5vw,68px);line-height:.85;text-align:right;font-variant-numeric:tabular-nums}
-.clock b{animation:blink 2s steps(1) infinite;font-weight:900}
-@keyframes blink{50%{opacity:.15}}
-.stats{display:flex;gap:12px;justify-content:flex-end;margin-top:8px;color:var(--c2);opacity:.85;font-size:18px}
+/* header */
+header::before{content:'';position:absolute;inset:0 0 -40px;background:linear-gradient(rgba(0,0,0,.62),rgba(0,0,0,.35) 55%,transparent);z-index:-1}
+header{position:fixed;top:0;left:0;right:0;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));pointer-events:none;text-shadow:0 0 16px color-mix(in srgb,var(--c) 45%,transparent)}
+.code{font-size:clamp(38px,7.5vw,70px);line-height:.85;letter-spacing:.03em}
+.sub{color:var(--c2);opacity:.72;margin-top:9px;font-size:19px;max-width:48vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src{margin-top:7px;display:flex;gap:8px;align-items:center;pointer-events:auto}
+.badge{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:3px;font-size:18px;letter-spacing:.08em;background:rgba(0,0,0,.55);cursor:pointer;text-shadow:none}
+.badge i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.badge.live i{animation:pulse 2.6s ease-in-out infinite}
+.badge.delayed{color:var(--c2)}
+.badge.delayed i{animation:pulse 1.2s steps(2) infinite}
+.badge.offline{border-style:dashed;color:var(--c2)}
+.badge.offline i,.badge.sim i{background:none;border:1px solid currentColor;box-shadow:none}
+.badge.loading i{animation:pulse .8s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.right{text-align:right}
+.clock{font-size:clamp(34px,7vw,66px);line-height:.85;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock b{font-weight:900}
+.clock.blink b{animation:blink 2s steps(1) infinite}
+.clock small{font-size:.38em;margin-left:.2em;opacity:.75}
+@keyframes blink{50%{opacity:.18}}
+.stats{display:flex;gap:14px;justify-content:flex-end;margin-top:9px;color:var(--c2);opacity:.82;font-size:19px}
 .stats i{font-style:normal;color:var(--c)}
-#zoom{position:fixed;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
-#zoom button{width:44px;height:44px;font-size:26px;display:grid;place-items:center}
-</style>
-<header>
-  <div><div class="code big" id="fc">JFK</div><div class="sub" id="fn">Simulated traffic</div></div>
-  <div><div class="clock big" id="clk">--<b>:</b>--</div><div class="stats"><span>IN VIEW <i id="nV">0</i></span><span>AIRBORNE <i id="nT">0</i></span></div></div>
-</header>
-<div id="zoom"><button class="box" id="zi" aria-label="Zoom in">+</button><button class="box" id="zo" aria-label="Zoom out">−</button><button class="box" id="zw" aria-label="Whole world">◯</button></div>
+.stats span{white-space:nowrap}
+.date{margin-top:9px;color:var(--c2);opacity:.6;font-size:19px;letter-spacing:.06em;display:none}
+body.ambient .date{display:block}
+body.ambient .code{font-size:clamp(32px,5.5vw,56px)}
+#follow{position:fixed;z-index:2;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:2px;padding:0 4px 0 12px;height:38px;font-size:19px;letter-spacing:.06em}
+#follow.on{display:flex}
+#follow button{height:32px;padding:0 10px;font-size:20px}
+#zoom{position:fixed;z-index:2;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+#zoom button{width:44px;height:44px;font-size:24px;display:grid;place-items:center}
 
-<style>
-footer{position:fixed;left:0;right:0;bottom:0;padding:0 max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+/* footer */
+footer{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:0 max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px;pointer-events:none}
 footer>*{pointer-events:auto}
-#card{align-self:flex-start;width:min(420px,100%);padding:12px 14px;display:none}
+#card{background:rgba(0,0,0,.9);align-self:flex-start;width:min(400px,100%);padding:12px 14px 12px;display:none;position:relative}
 #card.on{display:block}
-.k1{font-size:34px;line-height:1}
-.k2{color:var(--c2);opacity:.8;margin-top:4px}
-.k3{font-size:26px;margin-top:8px;line-height:1}
-#card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 10px;margin:10px 0 0}
-#card dt{color:var(--c2);opacity:.6;font-size:17px}
-#card dd{margin:0;font-size:24px}
-.acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
-.btn{min-height:44px;padding:0 14px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);border-radius:3px}
+.tag{display:inline-block;font-size:15px;letter-spacing:.12em;padding:1px 6px;border:1px solid var(--line);border-radius:2px;color:var(--c2);vertical-align:middle;margin-left:8px;opacity:.85}
+.tag.warn{background:var(--c);color:#000;border-color:var(--c);opacity:1}
+.k1{font-size:32px;line-height:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.k2{color:var(--c2);opacity:.78;margin-top:4px;line-height:1.1}
+.k3{font-size:26px;margin-top:9px;line-height:1;letter-spacing:.02em}
+.fine{color:var(--c2);opacity:.55;font-size:17px;margin-top:6px;line-height:1.1}
+#card dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 10px;margin:10px 0 0}
+#card dl.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#card dt{color:var(--c2);opacity:.58;font-size:16px;letter-spacing:.04em}
+#card dd{margin:0;font-size:23px;white-space:nowrap}
+.prog{height:3px;background:var(--soft);margin-top:9px;border-radius:1px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--c)}
+.acts{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+.btn{min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:3px}
+.btn:hover{background:var(--soft)}
 .btn.on,.seg button[aria-pressed=true]{background:var(--c);color:#000}
+.x{position:absolute;top:6px;right:6px;width:36px;height:36px;font-size:22px;opacity:.7}
 .bar{display:flex;gap:8px;align-items:stretch}
-#tick{flex:1;height:48px;display:flex;align-items:center;padding:0 10px;white-space:nowrap;overflow:hidden;font-size:22px}
-#tick span{display:inline-block;width:15px;margin-right:2px;text-align:center;line-height:32px;border-radius:2px;background:linear-gradient(#17140f 49%,#000 50%,#100e0b 51%)}
-#gear{width:48px;height:48px;display:grid;place-items:center;font-size:26px}
-#panel{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;padding:12px;display:grid;gap:12px}
+#tick{flex:1;height:50px;overflow:hidden;position:relative;padding:0}
+#tick canvas{position:absolute;inset:0;width:100%;height:100%}
+#gear{width:50px;height:50px;display:grid;place-items:center;font-size:24px}
+body.ambient #tick{height:44px}
+body.ambient #gear{height:44px}
+
+/* panel */
+#panel{background:rgba(0,0,0,.95);position:fixed;z-index:3;right:max(12px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 60px);width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 170px);display:flex;flex-direction:column}
 #panel[hidden]{display:none}
-.lab{color:var(--c2);opacity:.7;font-size:17px}
-#q{width:100%;font-size:16px;font-family:inherit;min-height:44px;padding:0 10px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);border-radius:3px;margin-top:4px}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;min-height:44px;font-size:19px;letter-spacing:.04em;opacity:.65;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{opacity:1;border-bottom-color:var(--c)}
+.pane{overflow:auto;padding:12px;display:none;gap:14px;overscroll-behavior:contain}
+.pane.on{display:grid}
+.lab{color:var(--c2);opacity:.7;font-size:17px;letter-spacing:.03em;display:flex;justify-content:space-between;gap:8px}
+.lab output{opacity:.9}
+#q{width:100%;font-size:16px;font-family:inherit;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:3px;margin-top:5px;background:rgba(255,255,255,.02)}
 #res{display:grid;gap:4px;margin-top:6px}
 .r{display:flex;gap:4px}
-.r .go{flex:1;text-align:left;min-height:44px;padding:4px 8px;border:1px solid color-mix(in srgb,var(--c) 20%,transparent);border-radius:3px;line-height:1.05;overflow:hidden}
-.r .go small{display:block;color:var(--c2);opacity:.65;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r .pn{width:64px}
-#pins{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.chip{display:flex;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:3px}
-.chip button{min-height:40px;padding:0 10px}
-.chip button+button{border-left:1px solid color-mix(in srgb,var(--c) 25%,transparent);padding:0 12px}
-.seg{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.seg button{flex:1 1 auto;min-height:44px;padding:0 10px;border:1px solid color-mix(in srgb,var(--c) 25%,transparent);border-radius:3px}
-</style>
+.r .go{flex:1;text-align:left;min-height:46px;padding:4px 9px;border:1px solid color-mix(in srgb,var(--c) 18%,transparent);border-radius:3px;line-height:1.05;overflow:hidden}
+.r .go.hl,.r .go:hover{background:var(--soft)}
+.r .go b{font-weight:normal;font-size:22px;margin-right:6px}
+.r .go small{display:block;color:var(--c2);opacity:.62;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .pn{width:72px;padding:0}
+#pins{display:grid;gap:4px;margin-top:6px}
+.pin{display:flex;border:1px solid var(--line);border-radius:3px;align-items:stretch}
+.pin .go{flex:1;text-align:left;padding:4px 10px;min-height:42px;line-height:1.05}
+.pin .go small{display:block;color:var(--c2);opacity:.6;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin button+button{border-left:1px solid color-mix(in srgb,var(--c) 22%,transparent);width:46px;font-size:22px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.seg button{flex:1 1 auto;min-height:40px;padding:0 9px;border:1px solid color-mix(in srgb,var(--c) 24%,transparent);border-radius:3px}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:5px;margin-top:5px}
+.sw button{min-height:46px;border:1px solid color-mix(in srgb,var(--c) 22%,transparent);border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:16px;color:var(--c2)}
+.sw button[aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.sw span{display:flex;gap:3px}
+.sw span i{width:9px;height:9px;border-radius:50%}
+input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
+.status{font-size:18px;line-height:1.25;color:var(--c2);opacity:.85;border:1px dashed var(--line);border-radius:3px;padding:8px 10px}
+.status b{color:var(--c);font-weight:normal}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:18px}
+.keys kbd{font:inherit;color:var(--c);border:1px solid var(--line);border-radius:2px;padding:0 6px;text-align:center}
+.keys span{color:var(--c2);opacity:.8}
+.about{font-size:17px;color:var(--c2);opacity:.65;line-height:1.25}
+.about a{color:inherit}
+#help{position:fixed;z-index:5;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.5)}
+#help[hidden]{display:none}
+#help .box{padding:16px 18px;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 40px);overflow:auto;position:relative}
+
+@media (max-width:640px){
+ .sub{max-width:56vw;font-size:17px}
+ .stats{font-size:17px;gap:10px}
+ .stats .iv{display:none}
+ #zoom{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px);transform:none}
+ #zoom button{width:42px;height:42px}
+ #panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));width:auto;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 58px);max-height:calc(100dvh - 130px)}
+ #card{width:100%}
+ #card dd{font-size:21px}
+ #tick{height:44px}#gear{width:44px;height:44px}
+}
+@media (max-height:480px){.code{font-size:34px}.clock{font-size:32px}.stats,.date{display:none!important}}
+</style></head><body>
+
+<div id="stage"><canvas id="bg"></canvas><canvas id="dots"></canvas><div id="crt"></div><div id="vig"></div></div>
+<div id="load"><div class="big" id="loadT">LOADING MAP</div><div class="bar"><i id="loadB"></i></div></div>
+
+<header>
+  <div><div class="code big" id="fc">----</div><div class="sub" id="fn">&nbsp;</div><div class="src"><span class="badge loading" id="badge" role="button" tabindex="0" title="Data source"><i></i><span id="badgeT">CONNECTING</span></span></div></div>
+  <div class="right"><div class="clock big" id="clk">--<b>:</b>--</div><div class="stats noamb"><span class="iv">IN VIEW <i id="nV">0</i></span><span><b id="nTl" style="font-weight:normal">TRACKED</b> <i id="nT">0</i></span></div><div class="date" id="date"></div></div>
+</header>
+<div id="follow" class="box ui"><span id="followT">FOLLOWING</span><button id="unfollow" aria-label="Stop following">×</button></div>
+<div id="zoom" class="ui noamb"><button class="box" id="zi" aria-label="Zoom in" title="Zoom in (+)">+</button><button class="box" id="zo" aria-label="Zoom out" title="Zoom out (−)">−</button><button class="box" id="zw" aria-label="Whole world" title="Whole world (0)">◯</button><button class="box" id="zh" aria-label="Next pinned airport" title="Next pinned airport (N)">⌂</button></div>
+
 <footer>
-  <div id="card" class="box"></div>
-  <div class="bar"><div id="tick" class="box"></div><button id="gear" class="box" aria-label="Airports and settings" aria-expanded="false">⚙</button></div>
+  <div id="card" class="box" aria-live="polite"></div>
+  <div class="bar"><div id="tick" class="box" role="status" aria-label="Flight events"><canvas id="tickC"></canvas></div><button id="gear" class="box ui" aria-label="Airports and settings" aria-expanded="false" title="Airports and settings (S)">⚙</button></div>
 </footer>
+
 <div id="panel" class="box" hidden>
-  <div><div class="lab">Find and pin airports</div><input id="q" type="search" placeholder="Code or city, e.g. LHR, Tokyo" autocomplete="off"><div id="res"></div></div>
-  <div><div class="lab">Pinned</div><div id="pins"></div></div>
-  <div id="opts"></div>
-  <button id="fs" class="btn">Full screen</button>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="apt" aria-selected="true">Airports</button><button role="tab" data-tab="disp" aria-selected="false">Display</button><button role="tab" data-tab="trf" aria-selected="false">Traffic</button><button role="tab" data-tab="amb" aria-selected="false">Ambient</button>
+  </div>
+  <div class="pane on" data-pane="apt">
+    <div><div class="lab">Find and pin airports</div><input id="q" type="search" placeholder="Code, city or name — e.g. LHR, Tokyo" autocomplete="off" spellcheck="false"><div id="res"></div></div>
+    <div><div class="lab"><span>Pinned airports</span><span id="pinN"></span></div><div id="pins"></div></div>
+  </div>
+  <div class="pane" data-pane="disp">
+    <div><div class="lab">Theme</div><div class="sw" id="themes"></div></div>
+    <div><div class="lab"><span>Brightness</span><output id="brO"></output></div><input type="range" id="br" min="0.5" max="1.5" step="0.05" aria-label="Brightness"></div>
+    <div><div class="lab"><span>Glow</span><output id="glO"></output></div><input type="range" id="gl" min="0" max="1.6" step="0.05" aria-label="Glow intensity"></div>
+    <div id="optsD"></div>
+  </div>
+  <div class="pane" data-pane="trf">
+    <div id="optsT1"></div>
+    <div class="status" id="feedInfo"></div>
+    <div id="optsT2"></div>
+  </div>
+  <div class="pane" data-pane="amb">
+    <div id="optsA"></div>
+    <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
+    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL), published about once a minute by a GitHub Action. Routes, where shown for live aircraft, come from the adsb.lol route database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports.</div>
+  </div>
 </div>
+
+<div id="help" hidden><div class="box" role="dialog" aria-label="Keyboard shortcuts"><button class="x" data-close aria-label="Close">×</button><div class="lab" style="margin-bottom:10px">Keyboard shortcuts</div><div class="keys" id="keys"></div></div></div>
 
 <script>
 {
+'use strict';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ================= themes ================= */
+// arr = descending, dep = climbing, ovr = cruising, gnd = on the ground
 const PAL={
- amber:{name:'Amber',arr:[255,176,0],dep:[255,236,190],ovr:[255,214,140],coast:[150,90,0],land:[40,24,0],bord:[80,48,0],ring:[90,55,0],rwy:[255,246,225],apt:[200,128,20],un:'rgba(255,170,40,.07)'},
- green:{name:'Phosphor',arr:[90,255,130],dep:[215,255,222],ovr:[170,255,190],coast:[30,130,64],land:[7,30,14],bord:[18,70,34],ring:[22,80,40],rwy:[230,255,235],apt:[80,190,110],un:'rgba(90,255,140,.06)'},
- ice:{name:'Ice',arr:[110,205,255],dep:[240,248,255],ovr:[190,225,255],coast:[50,108,172],land:[8,18,34],bord:[24,52,86],ring:[30,64,100],rwy:[255,255,255],apt:[110,170,230],un:'rgba(140,200,255,.06)'},
- red:{name:'Red',arr:[255,72,48],dep:[255,205,185],ovr:[255,150,130],coast:[146,40,28],land:[32,8,5],bord:[72,20,14],ring:[88,25,18],rwy:[255,236,226],apt:[210,70,50],un:'rgba(255,80,60,.06)'},
- board:{name:'Terminal',arr:[255,190,0],dep:[90,215,255],ovr:[215,215,230],coast:[60,108,170],land:[16,20,28],bord:[44,52,70],ring:[66,70,86],rwy:[255,255,255],apt:[220,165,50],un:'rgba(255,255,255,.05)'}
+ amber:{name:'Amber',arr:[255,164,10],dep:[255,232,178],ovr:[255,198,96],gnd:[190,118,22],coast:[196,112,8],land:[50,28,2],bord:[110,62,6],ring:[100,60,4],rwy:[255,240,212],apt:[222,146,32],sel:[255,250,236],txt:[255,226,170],city:[150,86,8],un:'rgba(255,170,40,.075)',bg:'#050302'},
+ green:{name:'Phosphor',arr:[78,255,118],dep:[205,255,214],ovr:[150,255,172],gnd:[44,156,72],coast:[34,152,72],land:[7,34,15],bord:[18,86,38],ring:[22,88,42],rwy:[222,255,230],apt:[82,204,112],sel:[238,255,242],txt:[190,255,200],city:[30,112,50],un:'rgba(90,255,140,.065)',bg:'#020403'},
+ ice:{name:'Ice',arr:[96,196,255],dep:[236,246,255],ovr:[168,218,255],gnd:[62,124,184],coast:[54,118,190],land:[8,20,40],bord:[26,58,98],ring:[30,64,108],rwy:[255,255,255],apt:[112,176,238],sel:[255,255,255],txt:[200,228,255],city:[44,96,156],un:'rgba(140,200,255,.065)',bg:'#020306'},
+ board:{name:'Terminal',arr:[255,184,0],dep:[92,212,255],ovr:[222,222,234],gnd:[150,122,60],coast:[62,112,178],land:[15,21,34],bord:[44,56,80],ring:[64,70,92],rwy:[255,255,255],apt:[232,172,52],sel:[255,255,255],txt:[236,236,242],city:[80,92,126],un:'rgba(255,255,255,.05)',bg:'#030407'},
+ white:{name:'Warm white',arr:[255,208,140],dep:[255,250,240],ovr:[255,232,196],gnd:[176,146,104],coast:[160,136,100],land:[32,27,20],bord:[78,66,50],ring:[80,68,52],rwy:[255,255,250],apt:[234,204,154],sel:[255,255,255],txt:[255,240,215],city:[112,94,68],un:'rgba(255,235,200,.055)',bg:'#040403'},
+ red:{name:'Deep red',arr:[255,66,42],dep:[255,196,176],ovr:[255,136,110],gnd:[172,52,36],coast:[156,40,26],land:[36,8,5],bord:[82,22,14],ring:[94,26,18],rwy:[255,232,222],apt:[218,74,52],sel:[255,240,232],txt:[255,190,175],city:[118,30,18],un:'rgba(255,80,60,.065)',bg:'#050202'},
+ mono:{name:'Monochrome',arr:[214,214,214],dep:[255,255,255],ovr:[186,186,186],gnd:[118,118,118],coast:[124,124,124],land:[28,28,28],bord:[66,66,66],ring:[70,70,70],rwy:[255,255,255],apt:[196,196,196],sel:[255,255,255],txt:[222,222,222],city:[92,92,92],un:'rgba(255,255,255,.045)',bg:'#030303'}
 };
-const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null};
+
+/* ================= settings ================= */
+const KEY='pixel-radar-gh';
+const DEF={mode:'live',pal:'amber',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
+ bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null};
+const ENUM={mode:['live','sim'],traffic:['quiet','calm','busy'],pace:[1,2,5],labels:[0,1,2],routes:[0,1,2],tour:[0,1],detail:[0,1,2],trail:[0,1,2,3],crt:[0,1],anim:[0,1],ambient:[0,1],autohide:[0,1],tourMin:[3,6,12],clock:['24','12','utc'],dot:[1.5,2,2.5,3.5]};
 const S={...DEF};
-try{Object.assign(S,JSON.parse(localStorage.getItem('pixel-radar-gh')||'{}'))}catch(e){}
-if(!PAL[S.pal])S.pal='amber';if(!Array.isArray(S.pins))S.pins=['JFK'];
-const save=()=>{try{localStorage.setItem('pixel-radar-gh',JSON.stringify(S))}catch(e){}};
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');if(o&&typeof o==='object')Object.assign(S,o)}catch(e){}
+for(const k in ENUM){const v=typeof DEF[k]==='number'?Number(S[k]):String(S[k]);S[k]=ENUM[k].includes(v)?v:DEF[k]}
+if(!PAL[S.pal])S.pal=DEF.pal;
+S.bright=clamp(Number(S.bright)||1,.5,1.5);S.glow=clamp(isFinite(+S.glow)?+S.glow:1,0,1.6);
+if(!Array.isArray(S.pins))S.pins=[...DEF.pins];S.pins=[...new Set(S.pins.filter(c=>typeof c==='string'))];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const pal=()=>PAL[S.pal];
+const motion=()=>!RM.matches&&+S.anim===1;
 
-/* 3x5 LED font */
-const G={A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111',
-0:'111101101101111',1:'010110010010111',2:'110001010100111',3:'110001010001110',4:'101101111001001',5:'111100110001110',6:'011100111101111',7:'111001010010010',8:'111101111101111',9:'111101111001110','-':'000000111000000','^':'000010111000000','_':'000111010000000','/':'001001010100100'};
-function txt(c,s,x,y){x=Math.round(x);y=Math.round(y);for(const ch of s){const g=G[ch];if(g)for(let i=0;i<15;i++)if(g[i]==='1')c.fillRect(x+i%3,y+(i/3|0),1,1);x+=4}}
+/* ================= LED fonts ================= */
+// 3x5 (rows of 3 bits, top to bottom) and 5x7 (rows of 5 bits)
+const F3src={A:'010101111101101',B:'110101110101110',C:'011100100100011',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'011100101101011',H:'101101111101101',I:'111010010010111',J:'001001001101010',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111',
+ 0:'111101101101111',1:'010110010010111',2:'110001010100111',3:'110001010001110',4:'101101111001001',5:'111100110001110',6:'011100111101111',7:'111001010010010',8:'111101111101111',9:'111101111001110','-':'000000111000000','^':'010111000000000','_':'000000000111010','/':'001001010100100','.':'000000000000010',':':'000010000010000','?':'110001010000010','+':'000010111010000'};
+const F5src={A:[14,17,17,17,31,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],D:[28,18,17,17,17,18,28],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],G:[14,17,16,23,17,17,15],H:[17,17,17,31,17,17,17],I:[14,4,4,4,4,4,14],J:[7,2,2,2,2,18,12],K:[17,18,20,24,20,18,17],L:[16,16,16,16,16,16,31],M:[17,27,21,21,17,17,17],N:[17,17,25,21,19,17,17],O:[14,17,17,17,17,17,14],P:[30,17,17,30,16,16,16],Q:[14,17,17,17,21,18,13],R:[30,17,17,30,20,18,17],S:[15,16,16,14,1,1,30],T:[31,4,4,4,4,4,4],U:[17,17,17,17,17,17,14],V:[17,17,17,17,17,10,4],W:[17,17,17,21,21,21,10],X:[17,17,10,4,10,17,17],Y:[17,17,17,10,4,4,4],Z:[31,1,2,4,8,16,31],
+ 0:[14,17,19,21,25,17,14],1:[4,12,4,4,4,4,14],2:[14,17,1,2,4,8,31],3:[31,2,4,2,1,17,14],4:[2,6,10,18,31,2,2],5:[31,16,30,1,1,17,14],6:[6,8,16,30,17,17,14],7:[31,1,2,4,8,8,8],8:[14,17,17,14,17,17,14],9:[14,17,17,15,1,2,12],'-':[0,0,0,31,0,0,0],'/':[0,1,2,4,8,16,0],'.':[0,0,0,0,0,12,12],':':[0,12,12,0,12,12,0]};
+const F3={},F5={};
+for(const k in F3src){const g=F3src[k],a=[];for(let i=0;i<15;i++)if(g[i]==='1')a.push(i%3,i/3|0);F3[k]=a}
+for(const k in F5src){const a=[];F5src[k].forEach((row,y)=>{for(let x=0;x<5;x++)if(row&(16>>x))a.push(x,y)});F5[k]=a}
+// draws LED text at integer cells; returns width in cells
+function txt(c,s,x,y,big){const F=big?F5:F3,adv=big?6:4;x=Math.round(x);y=Math.round(y);const x0=x;for(const ch of s){const g=F[ch];if(g)for(let i=0;i<g.length;i+=2)c.fillRect(x+g[i],y+g[i+1],1,1);x+=adv}return x-x0-1}
+const tw=(s,big)=>s.length*(big?6:4)-1;
 
-/* geo */
+/* ================= geo ================= */
 const D2R=Math.PI/180,R2D=180/Math.PI;
 const MX=lon=>(lon+180)/360;
-const MY=lat=>{const s=Math.sin(Math.max(-85,Math.min(85,lat))*D2R);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+const MY=lat=>{const s=Math.sin(clamp(lat,-85,85)*D2R);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
 const ILAT=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*R2D;
-const wrapL=l=>((l+540)%360)-180;
+const wrapL=l=>((l+540)%360+360)%360-180;
 const nrm=a=>((a%360)+540)%360-180;
 function gd(a,b){const p1=a[0]*D2R,p2=b[0]*D2R,dp=p2-p1,dl=(b[1]-a[1])*D2R;const h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 6875.5*Math.asin(Math.min(1,Math.sqrt(h)))}
 function gb(a,b){const p1=a[0]*D2R,p2=b[0]*D2R,dl=(b[1]-a[1])*D2R;return(Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))*R2D+360)%360}
-function off(p,b,nm){const lat=p[0]+Math.cos(b*D2R)*nm/60;return[Math.max(-89,Math.min(89,lat)),wrapL(p[1]+Math.sin(b*D2R)*nm/(60*Math.max(.05,Math.cos(p[0]*D2R))))]}
+function off(p,b,nm){const lat=p[0]+Math.cos(b*D2R)*nm/60;return[clamp(lat,-89,89),wrapL(p[1]+Math.sin(b*D2R)*nm/(60*Math.max(.05,Math.cos(p[0]*D2R))))]}
 function inter(a,b,f){const d=gd(a,b)/3437.7;if(d<1e-6)return a;const A=Math.sin((1-f)*d)/Math.sin(d),B=Math.sin(f*d)/Math.sin(d);const p1=a[0]*D2R,l1=a[1]*D2R,p2=b[0]*D2R,l2=b[1]*D2R;
  const x=A*Math.cos(p1)*Math.cos(l1)+B*Math.cos(p2)*Math.cos(l2),y=A*Math.cos(p1)*Math.sin(l1)+B*Math.cos(p2)*Math.sin(l2),z=A*Math.sin(p1)+B*Math.sin(p2);return[Math.atan2(z,Math.hypot(x,y))*R2D,Math.atan2(y,x)*R2D]}
 const pick=a=>a[Math.random()*a.length|0];
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const rgb=(a,m=1)=>`rgb(${Math.min(255,a[0]*m)|0},${Math.min(255,a[1]*m)|0},${Math.min(255,a[2]*m)|0})`;
 const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 
-/* airlines */
-const ALN={DAL:'Delta Air Lines',AAL:'American Airlines',UAL:'United Airlines',SWA:'Southwest Airlines',JBU:'JetBlue',ASA:'Alaska Airlines',ACA:'Air Canada',WJA:'WestJet',FDX:'FedEx',UPS:'UPS Airlines',AMX:'Aeromexico',VOI:'Volaris',BAW:'British Airways',AFR:'Air France',DLH:'Lufthansa',KLM:'KLM',RYR:'Ryanair',EZY:'easyJet',WZZ:'Wizz Air',IBE:'Iberia',SWR:'Swiss',SAS:'SAS',THY:'Turkish Airlines',VIR:'Virgin Atlantic',EIN:'Aer Lingus',UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SIA:'Singapore Airlines',CPA:'Cathay Pacific',JAL:'Japan Airlines',ANA:'All Nippon Airways',KAL:'Korean Air',CES:'China Eastern',CCA:'Air China',CSN:'China Southern',IGO:'IndiGo',AIC:'Air India',SVA:'Saudia',QFA:'Qantas',ANZ:'Air New Zealand',VOZ:'Virgin Australia',JST:'Jetstar',LAN:'LATAM',GLO:'Gol',AZU:'Azul',AVA:'Avianca',ETH:'Ethiopian Airlines',KQA:'Kenya Airways',SAA:'South African Airways',MSR:'EgyptAir',RAM:'Royal Air Maroc',SKW:'SkyWest',RPA:'Republic Airways',EDV:'Endeavor Air',ENY:'Envoy Air',JIA:'PSA Airlines',ASH:'Mesa Airlines',GJS:'GoJet',AAY:'Allegiant',FFT:'Frontier',NKS:'Spirit',SCX:'Sun Country',HAL:'Hawaiian',QXE:'Horizon Air',JZA:'Jazz',POE:'Porter',TSC:'Air Transat',ATN:'Air Transport Intl',GTI:'Atlas Air',ABX:'ABX Air',CLX:'Cargolux',CKS:'Kalitta Air',PAC:'Polar Air Cargo',CAL:'China Airlines',EVA:'EVA Air',AAR:'Asiana',VJC:'VietJet',HVN:'Vietnam Airlines',THA:'Thai Airways',MAS:'Malaysia Airlines',GIA:'Garuda',PAL:'Philippine Airlines',CEB:'Cebu Pacific',AXM:'AirAsia',TGW:'Scoot',CHH:'Hainan Airlines',CXA:'Xiamen Air',CSZ:'Shenzhen Airlines',SAS:'SAS',FIN:'Finnair',NAX:'Norwegian',LOT:'LOT',TAP:'TAP Air Portugal',AEE:'Aegean',BEL:'Brussels Airlines',EWG:'Eurowings',VLG:'Vueling',ITY:'ITA Airways',ICE:'Icelandair',TOM:'TUI',EXS:'Jet2',PGT:'Pegasus',ELY:'El Al',GFA:'Gulf Air',OMA:'Oman Air',KAC:'Kuwait Airways',FDB:'flydubai',ABY:'Air Arabia',CMP:'Copa',ARG:'Aerolineas Argentinas',DLA:'Air Dolomiti',CFE:'BA CityFlyer',SHT:'British Airways',BCS:'European Air Transport',DHK:'DHL',BOX:'AeroLogic',GEC:'Lufthansa Cargo',RCH:'US Air Force'};
-const REG={NA:'DAL DAL AAL AAL UAL UAL SWA SWA JBU ASA ACA WJA FDX UPS AMX VOI',EU:'BAW AFR DLH KLM RYR RYR EZY WZZ IBE SWR SAS THY VIR EIN',AS:'UAE QTR ETD SIA CPA JAL ANA KAL CES CCA CSN IGO AIC SVA THY',OC:'QFA QFA ANZ VOZ JST',SA:'LAN LAN GLO AZU AVA',AF:'ETH KQA SAA MSR RAM'};
+/* ================= airlines and aircraft types ================= */
+const ALN={DAL:'Delta Air Lines',AAL:'American Airlines',UAL:'United Airlines',SWA:'Southwest Airlines',JBU:'JetBlue',ASA:'Alaska Airlines',ACA:'Air Canada',WJA:'WestJet',FDX:'FedEx',UPS:'UPS Airlines',AMX:'Aeromexico',VOI:'Volaris',BAW:'British Airways',AFR:'Air France',DLH:'Lufthansa',KLM:'KLM',RYR:'Ryanair',EZY:'easyJet',EJU:'easyJet Europe',WZZ:'Wizz Air',IBE:'Iberia',SWR:'Swiss',SAS:'SAS',THY:'Turkish Airlines',VIR:'Virgin Atlantic',EIN:'Aer Lingus',UAE:'Emirates',QTR:'Qatar Airways',ETD:'Etihad',SIA:'Singapore Airlines',CPA:'Cathay Pacific',JAL:'Japan Airlines',ANA:'All Nippon Airways',KAL:'Korean Air',CES:'China Eastern',CCA:'Air China',CSN:'China Southern',IGO:'IndiGo',AIC:'Air India',SVA:'Saudia',QFA:'Qantas',ANZ:'Air New Zealand',VOZ:'Virgin Australia',JST:'Jetstar',LAN:'LATAM',TAM:'LATAM Brasil',GLO:'Gol',AZU:'Azul',AVA:'Avianca',ETH:'Ethiopian Airlines',KQA:'Kenya Airways',SAA:'South African Airways',MSR:'EgyptAir',RAM:'Royal Air Maroc',SKW:'SkyWest',RPA:'Republic Airways',EDV:'Endeavor Air',ENY:'Envoy Air',JIA:'PSA Airlines',ASH:'Mesa Airlines',GJS:'GoJet',AAY:'Allegiant',FFT:'Frontier',NKS:'Spirit',SCX:'Sun Country',HAL:'Hawaiian',QXE:'Horizon Air',JZA:'Jazz',POE:'Porter',TSC:'Air Transat',ATN:'Air Transport Intl',GTI:'Atlas Air',ABX:'ABX Air',CLX:'Cargolux',CKS:'Kalitta Air',PAC:'Polar Air Cargo',CAL:'China Airlines',EVA:'EVA Air',AAR:'Asiana',VJC:'VietJet',HVN:'Vietnam Airlines',THA:'Thai Airways',MAS:'Malaysia Airlines',GIA:'Garuda Indonesia',PAL:'Philippine Airlines',CEB:'Cebu Pacific',AXM:'AirAsia',TGW:'Scoot',CHH:'Hainan Airlines',CXA:'Xiamen Air',CSZ:'Shenzhen Airlines',FIN:'Finnair',NAX:'Norwegian',NOZ:'Norwegian',LOT:'LOT Polish',TAP:'TAP Air Portugal',AEE:'Aegean',BEL:'Brussels Airlines',EWG:'Eurowings',VLG:'Vueling',ITY:'ITA Airways',ICE:'Icelandair',TOM:'TUI',EXS:'Jet2',PGT:'Pegasus',ELY:'El Al',GFA:'Gulf Air',OMA:'Oman Air',KAC:'Kuwait Airways',FDB:'flydubai',ABY:'Air Arabia',CMP:'Copa',ARG:'Aerolineas Argentinas',DLA:'Air Dolomiti',CFE:'BA CityFlyer',SHT:'British Airways',BCS:'European Air Transport',DHK:'DHL',BOX:'AeroLogic',GEC:'Lufthansa Cargo',RCH:'US Air Force',CJT:'Cargojet',LXJ:'Flexjet',EJA:'NetJets',NJE:'NetJets Europe',VJT:'VistaJet',WUK:'Wizz Air UK',AUA:'Austrian',CTN:'Croatia',BTI:'airBaltic',LOG:'Loganair',SXS:'SunExpress',AFL:'Aeroflot',KZR:'Air Astana',UZB:'Uzbekistan Airways',PIA:'Pakistan Intl',ALK:'SriLankan',BBC:'Biman',RBA:'Royal Brunei',JSA:'Jetstar Asia',APJ:'Peach',SKY:'Skymark',JJA:'Jeju Air',TWB:"T'way",ESR:'Eastar Jet',CQH:'Spring Airlines',DKH:'Juneyao',CDG:'Shandong Airlines',SJX:'Starlux',TTW:'Tigerair Taiwan',MXD:'Batik Air Malaysia',LNI:'Lion Air',AZA:'ITA Airways',JAT:'Air Serbia',ASL:'Air Serbia',ROT:'TAROM',LGL:'Luxair',TVS:'Smartwings',ENT:'Enter Air',SEY:'Air Seychelles',MAU:'Air Mauritius',RWD:'RwandAir',TAR:'Tunisair',DAH:'Air Algerie',KLC:'KLM Cityhopper',HOP:'Air France Hop',CLH:'Lufthansa CityLine',WIF:'Wideroe',SCO:'Scoot',FJI:'Fiji Airways',ANG:'Air Niugini',RXA:'Rex',QLK:'QantasLink',NZM:'Air New Zealand Link',JAI:'Jet Airways',AKJ:'Akasa Air',SEJ:'SpiceJet',VTI:'Vistara',AXB:'Air India Express'};
+const TYPES={A19N:'Airbus A319neo',A20N:'Airbus A320neo',A21N:'Airbus A321neo',A318:'Airbus A318',A319:'Airbus A319',A320:'Airbus A320',A321:'Airbus A321',A306:'Airbus A300-600',A310:'Airbus A310',A332:'Airbus A330-200',A333:'Airbus A330-300',A338:'Airbus A330-800neo',A339:'Airbus A330-900neo',A342:'Airbus A340-200',A343:'Airbus A340-300',A346:'Airbus A340-600',A359:'Airbus A350-900',A35K:'Airbus A350-1000',A388:'Airbus A380',BCS1:'Airbus A220-100',BCS3:'Airbus A220-300',B712:'Boeing 717',B733:'Boeing 737-300',B734:'Boeing 737-400',B735:'Boeing 737-500',B736:'Boeing 737-600',B737:'Boeing 737-700',B738:'Boeing 737-800',B739:'Boeing 737-900',B37M:'Boeing 737 MAX 7',B38M:'Boeing 737 MAX 8',B39M:'Boeing 737 MAX 9',B3XM:'Boeing 737 MAX 10',B744:'Boeing 747-400',B748:'Boeing 747-8',B752:'Boeing 757-200',B753:'Boeing 757-300',B762:'Boeing 767-200',B763:'Boeing 767-300',B764:'Boeing 767-400',B772:'Boeing 777-200',B77L:'Boeing 777-200LR',B773:'Boeing 777-300',B77W:'Boeing 777-300ER',B778:'Boeing 777-8',B779:'Boeing 777-9',B788:'Boeing 787-8',B789:'Boeing 787-9',B78X:'Boeing 787-10',MD11:'McDonnell Douglas MD-11',MD82:'McDonnell Douglas MD-82',MD83:'McDonnell Douglas MD-83',DC10:'McDonnell Douglas DC-10',E170:'Embraer 170',E75L:'Embraer 175',E75S:'Embraer 175',E175:'Embraer 175',E190:'Embraer 190',E195:'Embraer 195',E290:'Embraer E190-E2',E295:'Embraer E195-E2',E135:'Embraer ERJ-135',E145:'Embraer ERJ-145',E35L:'Embraer Legacy 600',E50P:'Embraer Phenom 100',E55P:'Embraer Phenom 300',E545:'Embraer Praetor 500',E550:'Embraer Praetor 600',CRJ2:'Bombardier CRJ200',CRJ7:'Bombardier CRJ700',CRJ9:'Bombardier CRJ900',CRJX:'Bombardier CRJ1000',DH8A:'Dash 8-100',DH8B:'Dash 8-200',DH8C:'Dash 8-300',DH8D:'Dash 8-400',AT43:'ATR 42-300',AT45:'ATR 42-500',AT46:'ATR 42-600',AT72:'ATR 72',AT75:'ATR 72-500',AT76:'ATR 72-600',SF34:'Saab 340',SB20:'Saab 2000',JS41:'Jetstream 41',C172:'Cessna 172',C152:'Cessna 152',C182:'Cessna 182',C206:'Cessna 206',C208:'Cessna Caravan',C210:'Cessna 210',C25A:'Citation CJ2',C25B:'Citation CJ3',C25C:'Citation CJ4',C525:'Citation CJ1',C510:'Citation Mustang',C560:'Citation V',C56X:'Citation Excel',C68A:'Citation Latitude',C700:'Citation Longitude',C750:'Citation X',P28A:'Piper Cherokee',PA46:'Piper Malibu',PC12:'Pilatus PC-12',PC24:'Pilatus PC-24',SR20:'Cirrus SR20',SR22:'Cirrus SR22',SF50:'Cirrus Vision Jet',DA40:'Diamond DA40',DA42:'Diamond DA42',BE20:'King Air 200',BE35:'Bonanza',BE36:'Bonanza',BE58:'Baron',B350:'King Air 350',BE9L:'King Air 90',TBM7:'TBM 700',TBM8:'TBM 850',TBM9:'TBM 900',GLEX:'Bombardier Global Express',GL5T:'Bombardier Global 5000',GL7T:'Bombardier Global 7500',GLF4:'Gulfstream IV',GLF5:'Gulfstream V',GLF6:'Gulfstream G650',GA6C:'Gulfstream G600',GA7C:'Gulfstream G700',G280:'Gulfstream G280',CL30:'Challenger 300',CL35:'Challenger 350',CL60:'Challenger 600',F2TH:'Falcon 2000',F900:'Falcon 900',FA7X:'Falcon 7X',FA8X:'Falcon 8X',FA50:'Falcon 50',LJ35:'Learjet 35',LJ45:'Learjet 45',LJ60:'Learjet 60',LJ75:'Learjet 75',H25B:'Hawker 800',HDJT:'HondaJet',C130:'Lockheed C-130 Hercules',C30J:'Lockheed C-130J',C17:'Boeing C-17 Globemaster',K35R:'Boeing KC-135',A400:'Airbus A400M',P8:'Boeing P-8 Poseidon',E3TF:'Boeing E-3 Sentry',A124:'Antonov An-124',IL76:'Ilyushin Il-76',B52:'Boeing B-52',EC35:'Airbus H135',EC45:'Airbus H145',EC30:'Airbus H130',EC55:'Airbus H155',AS50:'Airbus AS350',AS65:'Airbus AS365',A139:'Leonardo AW139',A169:'Leonardo AW169',A109:'Leonardo AW109',S76:'Sikorsky S-76',S92:'Sikorsky S-92',H60:'Sikorsky Black Hawk',R44:'Robinson R44',R22:'Robinson R22',R66:'Robinson R66',B06:'Bell 206',B407:'Bell 407',B429:'Bell 429',B412:'Bell 412',SU95:'Sukhoi Superjet',C919:'COMAC C919',ARJ21:'COMAC ARJ21',AJ27:'COMAC ARJ21'};
+const typeName=t=>t&&TYPES[t]||'';
+const HEAVY=/^(A3[3-9]|A35|A38|A34|B74|B76|B77|B78|MD11|DC10|A124|IL76|C17|A400|B52)/;
+const LIGHT=/^(C1[5-8]|C2[01]|P28|PA|SR2|DA4|BE[3-9]|R[24]|EC|AS|B0|H60|S76|A1[0-6])/;
+const REG={NA:'DAL DAL AAL AAL UAL UAL SWA SWA JBU ASA ACA WJA FDX UPS AMX VOI SKW RPA',EU:'BAW AFR DLH KLM RYR RYR EZY WZZ IBE SWR SAS THY VIR EIN AUA TAP FIN',AS:'UAE QTR ETD SIA CPA JAL ANA KAL CES CCA CSN IGO AIC SVA THY CAL EVA',OC:'QFA QFA ANZ VOZ JST',SA:'LAN LAN GLO AZU AVA CMP',AF:'ETH KQA SAA MSR RAM'};
 for(const k in REG)REG[k]=REG[k].split(' ');
 function mkFlight(o,d){
  const dist=gd([o.lat,o.lon],[d.lat,d.lon]);
  const al=pick(REG[Math.random()<.7?o.ct:d.ct]||REG.NA);
  const wide=dist>2600;
- const type=wide?(['UAE','QFA','SIA','BAW'].includes(al)&&Math.random()<.4?'A388':pick(['B77W','B789','A359','A333','B788','A35K'])):(dist<600&&o.ct==='NA'&&Math.random()<.3?pick(['E175','CRJ9']):pick(['A320','A321','B738','B38M','A20N','A21N','B739']));
- return{al,aln:ALN[al],cs:al+(rnd(wide?1:100,wide?999:2999)|0),type,vref:wide?150:type[0]==='E'||type[0]==='C'?128:138,crs:wide?rnd(480,505):rnd(440,470),o,d};
+ const type=wide?(['UAE','QFA','SIA','BAW'].includes(al)&&Math.random()<.35?'A388':pick(['B77W','B789','A359','A333','B788','A35K','B78X','A339'])):(dist<600&&o.ct==='NA'&&Math.random()<.35?pick(['E175','CRJ9','E75L']):pick(['A320','A321','B738','B38M','A20N','A21N','B739','B737','BCS3']));
+ // semicircular rule: eastbound odd flight levels, westbound even
+ const east=gb([o.lat,o.lon],[d.lat,d.lon])<180;
+ let cr=(east?pick([31,33,35,37,39]):pick([30,32,34,36,38,40]))*1000;
+ if(dist<450)cr=Math.min(cr,Math.round((14000+dist*40)/1000)*1000);
+ return{al,aln:ALN[al],cs:al+(rnd(wide?1:100,wide?999:2999)|0),type,vref:wide?148:/^[EC]/.test(type)?128:136,crs:wide?rnd(478,508):rnd(430,468),cr,o,d,dist};
 }
 
-/* state */
-let AP=[],LARGE=[],BY={},MAP=null;
-let planes=[],nid=1,selP=null,selA=null,follow=false;
-const cam={x:MX(-73.78),y:MY(40.64),z:9};
-if(S.cam&&isFinite(S.cam.x))Object.assign(cam,S.cam);
-const TGT={calm:{g:220,arr:5,dep:4},busy:{g:450,arr:9,dep:7}};
-const queue=[];const say=(q,s)=>{if(q)return;queue.push(s);if(queue.length>6)queue.shift()};
-
-/* airport setup */
-function runwayObj(r,rev){const a=rev?[r[3],r[4],r[5]]:[r[0],r[1],r[2]],b=rev?[r[0],r[1],r[2]]:[r[3],r[4],r[5]];const thr=[a[1],a[2]],end=[b[1],b[2]];return{name:a[0],thr,end,h:gb(thr,end)}}
+/* ================= state ================= */
+let AP=[],LARGE=[],BY={},MAP=null,BYCT={},COVER=null;
+let planes=[],nid=1,selP=null,selA=null,follow=false,hoverP=null,simT=0;
+const cam={x:MX(-73.78),y:MY(40.64),z:6.4};
+let camSaved=false;
+if(S.cam&&isFinite(S.cam.x)&&isFinite(S.cam.y)&&isFinite(S.cam.z)){Object.assign(cam,S.cam);camSaved=true}
+const TGT={quiet:{g:120,arr:3,dep:2},calm:{g:220,arr:5,dep:4},busy:{g:460,arr:9,dep:7}};
+const tgt=()=>TGT[S.traffic]||TGT.calm;
+const pulses=[];   // airport activity rings {A,t0}
+/* ================= simulated traffic ================= */
+// Traffic is weighted towards the busiest regions; most flights stay on their continent.
+const CTW={NA:.31,EU:.27,AS:.29,OC:.04,SA:.06,AF:.03};
+function pickCt(){let r=Math.random();for(const k in CTW){r-=CTW[k];if(r<=0)return k}return'NA'}
+function pickApt(ct){const g=BYCT[ct]&&BYCT[ct].length?BYCT[ct]:LARGE;return g[Math.random()*g.length|0]}
+function runwayObj(r,rev){const a=rev?[r[3],r[4],r[5]]:[r[0],r[1],r[2]],b=rev?[r[0],r[1],r[2]]:[r[3],r[4],r[5]];const thr=[a[1],a[2]],end=[b[1],b[2]];return{name:a[0],thr,end,h:gb(thr,end),len:r[6]}}
 function setup(A){
  if(A.cfg)return;
  let rws=A.rw.filter(r=>r[6]>=4000).sort((a,b)=>b[6]-a[6]);
  if(!rws.length){const c=[A.lat,A.lon],a=off(c,270,1),b=off(c,90,1);rws=[['09',a[0],a[1],'27',b[0],b[1],9000]]}
- const s=hash(A.i);const rev=(s&1)===1;
+ // runway direction stands in for the wind: stable for a few days at a time
+ const s=hash(A.i+':'+Math.floor(Date.now()/(3*864e5)));const rev=(s&1)===1;
  const arr=runwayObj(rws[0],rev);
  let dep=arr;
  if(rws[1]&&rws[1][6]>=6000){const d0=runwayObj(rws[1],false),d1=runwayObj(rws[1],true);dep=Math.abs(nrm(d0.h-arr.h))<Math.abs(nrm(d1.h-arr.h))?d0:d1}
  const C='BCDFGHJKLMNPRSTVWZ',V='AEIOU';
  const fixes=Array.from({length:10},(_,i)=>{let h=hash(A.i+i),n='';for(let j=0;j<5;j++){n+=j%2?V[h%5]:C[h%18];h=Math.floor(h/7)+j*131}const b=i*36+18;return{n,b,p:off([A.lat,A.lon],b,25)}});
- A.cfg={arr,dep,fixes};A.last={arr:-1e9,dep:-1e9};A.gap={arr:0,dep:0};
+ A.cfg={arr,dep,fixes,side:(s>>3&1)?1:-1};A.last={arr:-1e9,dep:-1e9};A.gap={arr:0,dep:0};A.t=A.t||0;
 }
-const isPin=A=>S.pins.includes(A.i);
+const isPin=A=>!!A&&S.pins.includes(A.i);
 
-/* routes */
+// arrival path from the entry fix nearest the inbound bearing: (downwind, base,) 12 nm, final approach fix, threshold
 function pattern(A,b){
  const R=A.cfg.arr,T=R.thr,h=R.h;
  const P=(al,pe)=>off(off(T,h,al),h+90,pe);
@@ -180,363 +326,893 @@ function pattern(A,b){
  return w;
 }
 function tail(B,from){return isPin(B)&&B.cfg?{p:off([B.lat,B.lon],gb([B.lat,B.lon],from),45),t:'entry'}:{p:[B.lat,B.lon],t:'land'}}
-function pair(min,max,o){for(let i=0;i<200;i++){const A=o||pick(LARGE),B=pick(LARGE);if(A===B)continue;const d=gd([A.lat,A.lon],[B.lat,B.lon]);if(d>min&&d<max)return[A,B]}return[LARGE[0],LARGE[1]]}
+function pair(min,max,o){
+ for(let i=0;i<300;i++){const A=o||pickApt(pickCt()),B=pickApt(Math.random()<.7?A.ct:pickCt());if(A===B)continue;const d=gd([A.lat,A.lon],[B.lat,B.lon]);if(d>min&&d<max)return[A,B]}
+ const A=o||LARGE[0];return[A,LARGE.find(x=>x!==A)]}
+const mkPlane=(f,x)=>({id:nid++,...f,trail:[],tt:Math.random()*6,ld:1e9,fi:0,tr:0,va:0,vs:'crz',...x});
 
 function spawnGlobal(){
- const[A,B]=pair(250,7500);const f=mkFlight(A,B);const a=[A.lat,A.lon],b=[B.lat,B.lon];const tot=gd(a,b);
- const fr=rnd(.03,Math.max(.05,1-120/tot));const pos=inter(a,b,fr);const cr=pick([31000,33000,35000,37000,39000,41000]);
- planes.push({id:nid++,...f,lat:pos[0],lon:wrapL(pos[1]),h:gb(pos,b),spd:f.crs,alt:cr,cr,va:0,wps:[tail(B,pos)],trail:[],tt:0,ph:'air',ld:1e9});
+ const[A,B]=pair(250,7500);const f=mkFlight(A,B);const a=[A.lat,A.lon],b=[B.lat,B.lon],tot=f.dist;
+ const fr=rnd(.04,Math.max(.06,1-140/tot));const pos=inter(a,b,fr);
+ const alt=Math.min(f.cr,tot*fr*330,tot*(1-fr)*300);   // altitude consistent with the phase of flight
+ planes.push(mkPlane(f,{lat:pos[0],lon:wrapL(pos[1]),h:gb(pos,b),spd:alt>26000?f.crs:alt>10000?320:250,alt,wps:[tail(B,pos)],ph:'air'}));
 }
 function spawnArr(X,pre){
- const[,O]=pair(150,7000,X);const f=mkFlight(O,X);const b=gb([X.lat,X.lon],[O.lat,O.lon]);const pos=off([X.lat,X.lon],b,rnd(55,65));const alt=rnd(10000,14000);
- const p={id:nid++,...f,lat:pos[0],lon:pos[1],h:(b+180)%360,spd:rnd(270,290),alt,cr:alt,va:0,wps:pattern(X,b),pat:1,loc:X.i,trail:[],tt:0,ph:'air',ld:1e9};
- planes.push(p);if(pre)for(let t=pre;t>0;t--){move(p,1,true);if(p.dead)break}
+ const[,O]=pair(150,7000,X);const f=mkFlight(O,X);const b=gb([X.lat,X.lon],[O.lat,O.lon])+rnd(-15,15);const pos=off([X.lat,X.lon],b,rnd(55,68));const alt=rnd(10000,15000);
+ const p=mkPlane(f,{lat:pos[0],lon:pos[1],h:gb(pos,[X.lat,X.lon]),spd:rnd(262,292),alt,wps:pattern(X,b),pat:1,loc:X.i,ph:'air'});
+ planes.push(p);if(pre){p.fi=1;for(let t=pre;t>0;t--){move(p,1,true);if(p.dead)break}}
 }
-function spawnDep(X,pre){
- if(!pre&&planes.some(p=>p.loc===X.i&&p.ph==='roll'))return false;
- const[,B]=pair(150,7500,X);const f=mkFlight(X,B);const R=X.cfg.dep;
- const p={id:nid++,...f,lat:R.thr[0],lon:R.thr[1],h:R.h,spd:0,alt:0,cr:pick([31000,33000,35000,37000,39000]),va:0,
-  wps:[{p:off(R.end,R.h,4)},{p:off([X.lat,X.lon],gb([X.lat,X.lon],[B.lat,B.lon]),25)},tail(B,[X.lat,X.lon])],dp:1,loc:X.i,trail:[],tt:0,ph:'roll',ld:1e9};
- planes.push(p);
- if(pre)for(let t=pre;t>0;t--){move(p,1,true);if(p.dead)break}else say(0,`${p.cs} ROLLING ${X.i} ${R.name}`);
-}
-
 function pathRem(p){let d=0,a=[p.lat,p.lon];for(const w of p.wps){d+=gd(a,w.p);a=w.p}return d}
+// a departure waits while the runway is occupied by a landing, a rollout or another take-off
+function runwayBusy(X,R){
+ for(const p of planes){
+  if(p.ph==='roll'&&p.o===X)return true;
+  if(p.pat&&p.d===X&&X.cfg.arr.name===R.name){if(p.ph==='out'&&!p.vac)return true;if(p.ph==='air'&&p.wps.length<=2&&pathRem(p)<4)return true}}
+ return false}
+function spawnDep(X,pre){
+ if(!pre&&planes.some(p=>p.loc===X.i&&p.ph==='hold'))return false;
+ const[,B]=pair(150,7500,X);const f=mkFlight(X,B);const R=X.cfg.dep;
+ const p=mkPlane(f,{lat:R.thr[0],lon:R.thr[1],h:R.h,spd:0,alt:0,vs:'gnd',
+  wps:[{p:off(R.end,R.h,4)},{p:off([X.lat,X.lon],gb([X.lat,X.lon],[B.lat,B.lon]),25)},tail(B,[X.lat,X.lon])],dp:1,loc:X.i,ph:'hold',hold:pre?0:rnd(20,45)});
+ planes.push(p);
+ if(pre){p.fi=1;for(let t=pre;t>0;t--){move(p,1,true);if(p.dead)break}}
+}
 
 function move(p,dt,q){
- if(p.ph==='roll'){p.h=p.o.cfg.dep.h;p.spd=Math.min(p.spd+5*dt,175);if(p.spd>=150){p.ph='air';say(q,`${p.cs} DEPARTED ${p.o.i} TO ${p.d.i}`)}}
- else if(p.ph==='out'){p.spd=Math.max(p.spd-5*dt,0);if(p.spd<25){p.fade=(p.fade??1)-dt/10;if(p.fade<=0)p.dead=1}}
+ if(p.fi<1)p.fi=Math.min(1,p.fi+dt/5);
+ const X=p.o;
+ if(p.ph==='hold'){p.hold-=dt;if(p.hold<=0&&!runwayBusy(X,X.cfg.dep)){p.ph='roll';if(!q)say(`${p.cs} ROLLING ${X.i} RWY ${X.cfg.dep.name}`,{k:p.id+'r',pr:0,ap:X.i})}}
+ else if(p.ph==='roll'){p.h=X.cfg.dep.h;p.spd=Math.min(p.spd+(p.spd<60?3.8:3.1)*dt,200);
+  if(p.spd>=p.vref+12){p.ph='air';p.lift=0;if(!q){say(`${p.cs} DEPARTED ${X.i} TO ${p.d.i}`,{k:p.id+'d',pr:2,ap:X.i});pulse(X)}}}
+ else if(p.ph==='out'){   // rollout, then turn off the runway and fade
+  if(!p.vac){p.spd=Math.max(p.spd-3.3*dt,20);if(p.spd<=20){p.vac=1;p.vh=p.h+90*((p.d.cfg&&p.d.cfg.side)||1)}}
+  else{p.spd=Math.max(p.spd-1.2*dt,10);p.h=(p.h+clamp(nrm(p.vh-p.h),-18*dt,18*dt)+360)%360;p.fade=(p.fade??1)-dt/9;if(p.fade<=0)p.dead=1}
+ }
+ else if(p.ph==='gone'){p.fade=(p.fade??1)-dt/12;if(p.fade<=0)p.dead=1}
  else{
-  const w=p.wps[0];if(!w){p.dead=1;return}
-  const pos=[p.lat,p.lon],d=gd(pos,w.p);const fin=w.t==='thr';const rate=fin?6:3;
-  p.h=(p.h+Math.max(-rate*dt,Math.min(rate*dt,nrm(gb(pos,w.p)-p.h)))+360)%360;
+  const w=p.wps[0];if(!w){p.ph='gone';return}
+  const pos=[p.lat,p.lon],d=gd(pos,w.p);const fin=w.t==='thr';
+  // turn rate rolls in and out smoothly instead of snapping
+  const maxR=fin?5:3,want=clamp(nrm(gb(pos,w.p)-p.h)*.7,-maxR,maxR);
+  p.tr+=clamp(want-p.tr,-2.5*dt,2.5*dt);p.h=(p.h+p.tr*dt+360)%360;
   const cap=fin?p.spd/3600*dt+.05:w.t==='land'?6:Math.max(1.4,p.spd/3600/(3*D2R)*1.05);
   if(d<cap||(d>p.ld&&d<(fin?1:3)&&w.t!=='land')){
    p.wps.shift();p.ld=1e9;
    if(w.t==='entry'){if(isPin(p.d)&&p.d.cfg){p.wps.push(...pattern(p.d,gb([p.d.lat,p.d.lon],pos)));p.pat=1}else p.wps.push({p:[p.d.lat,p.d.lon],t:'land'})}
-   else if(w.t==='faf')say(q,`${p.cs} ON FINAL ${p.d.i} ${p.d.cfg.arr.name}`);
-   else if(w.t==='thr'){p.ph='out';p.alt=0;p.va=0;p.h=p.d.cfg.arr.h;say(q,`${p.cs} LANDED ${p.d.i} FROM ${p.o.i}`)}
-   else if(w.t==='land'){p.ph='out';p.fade=1}
+   else if(w.t==='faf'){if(!q)say(`${p.cs} ON FINAL ${p.d.i} RWY ${p.d.cfg.arr.name}`,{k:p.id+'f',pr:0,ap:p.d.i})}
+   else if(w.t==='thr'){p.ph='out';p.alt=0;p.va=0;p.tr=0;p.h=p.d.cfg.arr.h;if(!q){say(`${p.cs} LANDED ${p.d.i} FROM ${p.o.i}`,{k:p.id+'l',pr:2,ap:p.d.i});pulse(p.d)}}
+   else if(w.t==='land')p.ph='gone';
   }else p.ld=d;
  }
- if(p.ph!=='out'||p.spd>0){const n=off([p.lat,p.lon],p.h,p.spd/3600*dt);p.lat=n[0];p.lon=n[1]}
+ if(p.ph!=='hold'&&p.spd>0){const n=off([p.lat,p.lon],p.h,p.spd/3600*dt);p.lat=n[0];p.lon=n[1]}
  const a0=p.alt;
  if(p.ph==='air'){
   const rem=p.pat?pathRem(p):gd([p.lat,p.lon],[p.d.lat,p.d.lon])+(p.wps[0]&&p.wps[0].t==='entry'?15:0);
   const fin=p.wps.length===1&&p.pat;
   const ta=Math.min(p.cr,rem*(fin?318:300));
-  if(ta>p.alt&&!p.pat)p.alt=Math.min(ta,p.alt+(p.alt<10000?45:28)*dt);
-  else if(ta<p.alt)p.alt=Math.max(ta,p.alt-(fin?60:40)*dt);
+  if(p.lift!==undefined&&p.lift<1)p.lift=Math.min(1,p.lift+dt/7);   // climb builds up after rotation
+  const lk=p.lift??1;
+  if(ta>p.alt&&!p.pat)p.alt=Math.min(ta,p.alt+(p.alt<10000?42:p.alt<25000?30:15)*(.15+.85*lk)*dt);
+  else if(ta<p.alt)p.alt=Math.max(ta,p.alt-(fin?60:38)*dt);
   const n=p.wps.length;
   const ts=p.pat?(n===1?p.vref:n===2?p.vref+30:Math.min(280,p.vref+30+Math.max(0,rem-10)/25*110)):p.alt<3000?180:p.alt<10000?250:p.alt<26000?320:p.crs;
-  p.spd+=Math.max(-2.5*dt,Math.min(2*dt,ts-p.spd));
-  if(p.dp&&gd([p.lat,p.lon],[p.o.lat,p.o.lon])>120){p.dp=0;p.loc=null;if(planes.length>TGT[S.traffic].g*1.2){p.ph='out';p.fade=1}}
- }else if(p.ph==='out'&&p.fade!==undefined&&p.alt>0){p.alt=Math.max(0,p.alt-40*dt)}
- if(dt>0)p.va=(p.alt-a0)/dt;
- p.tt+=dt;if(p.tt>4){p.tt=0;p.trail.push([p.lat,p.lon]);if(p.trail.length>80)p.trail.shift()}
+  p.spd+=clamp(ts-p.spd,-2.5*dt,2*dt);
+  if(p.dp&&gd([p.lat,p.lon],[p.o.lat,p.o.lon])>120){p.dp=0;p.loc=null;if(planes.length>tgt().g*1.25)p.ph='gone'}
+ }else if(p.ph==='gone')p.alt=Math.max(0,p.alt-25*dt);
+ if(dt>0)p.va+=((p.alt-a0)/dt-p.va)*Math.min(1,dt*1.2);
+ const v=p.va;
+ p.vs=(p.ph==='hold'||p.ph==='roll'||p.ph==='out')?'gnd':(p.vs==='clb'?v>2:v>5)?'clb':(p.vs==='dsc'?v<-2:v<-5)?'dsc':'crz';
+ p.tt+=dt;if(p.tt>=6){p.tt=0;const tr=p.trail;tr.push([simT,p.lat,p.lon]);while(tr.length&&(tr[0][0]<simT-1500||tr.length>260))tr.shift()}
 }
 
 function step(dt,q){
- const T=TGT[S.traffic]||TGT.calm;
- let g=0;for(const p of planes)if(!p.loc)g++;
- for(let i=0;g<T.g&&i<4;i++,g++)spawnGlobal();
+ simT+=dt;
+ const T=tgt();let g=0;for(const p of planes)if(!p.loc&&p.ph!=='gone')g++;
+ for(let i=0;g<T.g&&i<(q?6:1);i++,g++)spawnGlobal();
  for(const c of S.pins){const X=BY[c];if(!X||!X.cfg)continue;
   let na=0,nd=0;for(const p of planes)if(p.loc===c){if(p.pat)na++;else nd++}
-  if(na<T.arr&&X.t-X.last.arr>X.gap.arr){spawnArr(X);X.last.arr=X.t;X.gap.arr=rnd(70,130)}
-  if(nd<T.dep&&X.t-X.last.dep>X.gap.dep&&spawnDep(X)!==false){X.last.dep=X.t;X.gap.dep=rnd(80,150)}
-  X.t+=dt;
- }
+  if(na<T.arr&&X.t-X.last.arr>X.gap.arr){spawnArr(X);X.last.arr=X.t;X.gap.arr=rnd(60,150)}
+  if(nd<T.dep&&X.t-X.last.dep>X.gap.dep&&spawnDep(X)!==false){X.last.dep=X.t;X.gap.dep=rnd(70,170)}
+  X.t+=dt}
  for(const p of planes)move(p,dt,q);
- if(planes.some(p=>p.dead)){planes=planes.filter(p=>!p.dead);if(selP&&selP.dead){selP=null;follow=false;card()}}
+ if(planes.some(p=>p.dead)){planes=planes.filter(p=>!p.dead);if(selP&&!selP.live&&selP.dead)deselect()}
 }
 function activate(X){
- setup(X);X.t=X.t||0;const T=TGT[S.traffic];
+ setup(X);const T=tgt();
  for(let i=0;i<T.arr;i++)spawnArr(X,(i+.5)/T.arr*900|0);
- for(let i=0;i<T.dep-1;i++)spawnDep(X,(i+1)*110);
+ for(let i=0;i<T.dep-1;i++)spawnDep(X,(i+1)*100);
  X.last={arr:X.t,dep:X.t};X.gap={arr:rnd(30,80),dep:rnd(40,90)};
 }
 function pin(c,on){
  const X=BY[c];if(!X)return;
- if(on&&!isPin(X)){S.pins.push(c);activate(X)}
+ if(on&&!isPin(X)){S.pins.push(c);S.last=c;activate(X)}
  if(!on){S.pins=S.pins.filter(x=>x!==c);for(const p of planes)if(p.loc===c)p.loc=null}
- save();mapKey='';pinsUI();card();
+ save();mapAt=null;pinsUI();card();
 }
+function pulse(A){if(motion())pulses.push({A,t0:performance.now()});if(pulses.length>12)pulses.shift()}
 
+/* ================= live data ================= */
+// adsb.lol snapshots, published to the data branch by .github/workflows/live-data.yml
+const DATA=(()=>{const h=location.hostname;if(h.endsWith('.github.io')){const o=h.split('.')[0];const r=location.pathname.split('/').filter(Boolean)[0]||h;return `https://raw.githubusercontent.com/${o}/${r}/data/`}if(h==='localhost'||h==='127.0.0.1')return'out/';return'https://raw.githubusercontent.com/ZanyMany/pixelflightradar/data/'})();
+const FEED={now:0,every:60,fetched:0,err:0,same:0,next:0,busy:false,skew:0,count:0,lastErr:'',t0:performance.now(),trails:false};
+const liveMap=new Map();let livePl=[];
+const nowS=()=>Date.now()/1000+FEED.skew;
+const feedAge=()=>FEED.now?Math.max(0,nowS()-FEED.now):Infinity;
+// LIVE: snapshot up to 4 min old. DELAYED: up to 10 min. OFFLINE: older or unavailable (simulated traffic is shown, and labelled as such).
+function feedState(){
+ if(S.mode!=='live')return'sim';
+ if(!FEED.now)return(FEED.err>=2||performance.now()-FEED.t0>15000)?'offline':'loading';
+ const a=feedAge();return a<=240?'live':a<=600?'delayed':'offline'}
+const useLive=()=>{const s=feedState();return s==='live'||s==='delayed'};
+function VIEW(){const s=feedState();return s==='loading'?[]:useLive()?livePl:planes}
 
-/* live data */
-const RAW=(()=>{const h=location.hostname;if(h.endsWith('.github.io')){const o=h.split('.')[0];const r=location.pathname.split('/').filter(Boolean)[0]||h;return `https://raw.githubusercontent.com/${o}/${r}/data/live.json`}if(h==='localhost')return 'out/live.json';return 'https://raw.githubusercontent.com/ZanyMany/pixelflightradar/data/live.json'})();
-const liveMap=new Map();let livePl=[],liveNow=0,liveOK=false,liveErr='',liveFetched=0;
-const useLive=()=>S.mode==='live'&&liveOK;
-const VIEW=()=>useLive()?livePl:planes;
-function alnOf(cs,reg){if(/^[A-Z]{3}\d/.test(cs))return ALN[cs.slice(0,3)]||cs.slice(0,3);if(cs&&reg&&cs.replace('-','')===reg.replace('-',''))return'Private';return cs?'':'Unknown'}
 async function pullLive(){
- try{const r=await fetch(RAW+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);const d=await r.json();liveFetched=Date.now();
-  if(d.now<=liveNow){return}liveNow=d.now;const seen=new Set();
-  for(const a of d.ac){const[hex,cs,t,reg,lat,lon,alt,gs,trk,rate,ts]=a;seen.add(hex);let q=liveMap.get(hex);
-   if(!q){q={id:hex,live:1,trail:[],tt:0,wps:[],cl:0,ox:0,oy:0};liveMap.set(hex,q)}
-   else{q.ox=q.lat-0;q.oy=q.lon-0}
-   const had=q.base;q.base={lat,lon,ts,gs,trk,alt:Math.max(0,alt),rate,gnd:alt<0};
-   q.cs=cs||reg||hex.toUpperCase();q.reg=reg;q.type=t||'';q.aln=alnOf(cs,reg);q.fade=undefined;q.gone=0;
-   if(had){const p=dr(q,Date.now()/1000);q.ox=q.lat-p[0];q.oy=nrm(q.lon-p[1]);if(Math.abs(q.ox)>.5||Math.abs(q.oy)>.5){q.ox=q.oy=0;q.trail=[]}q.cl=performance.now()}else{q.ox=q.oy=0;placeLive(q,Date.now()/1000,performance.now())}}
-  for(const[h,q]of liveMap)if(!seen.has(h)){q.gone=(q.gone||0)+1;if(q.gone>2)liveMap.delete(h)}
-  livePl=[...liveMap.values()];liveOK=true;liveErr='';
- }catch(e){liveErr='offline';if(!liveOK)liveErr='no data yet'}
+ if(FEED.busy)return;FEED.busy=true;let delay=30;
+ const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),20000);
+ try{
+  const r=await fetch(DATA+'live.json?t='+Date.now(),{cache:'no-store',signal:ctl.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const d=await r.json();
+  if(!d||!Array.isArray(d.ac)||!isFinite(d.now))throw new Error('unreadable data');
+  FEED.err=0;FEED.lastErr='';FEED.fetched=Date.now();FEED.every=clamp(+d.every||60,20,600);
+  const local=Date.now()/1000;if(d.now>local+5)FEED.skew=d.now-local;   // this device's clock is behind
+  if(d.now>FEED.now){
+   if(FEED.now&&d.now-FEED.now>900)FEED.trails=false;
+   ingest(d);FEED.same=0;delay=clamp(d.now+FEED.every+20-nowS(),15,120);
+   if(!FEED.trails)loadTrails();
+  }else{FEED.same++;delay=Math.min(120,15+FEED.same*10)}
+ }catch(e){FEED.err++;FEED.lastErr=e&&e.name==='AbortError'?'timed out':String(e&&e.message||e);delay=Math.min(300,15*2**Math.min(5,FEED.err-1))}
+ finally{clearTimeout(to);FEED.busy=false;FEED.next=performance.now()+delay*1000}
 }
-function dr(q,now){const b=q.base;if(b.gnd)return[b.lat,b.lon,0];const cap=b.alt<10000?240:1200;const dt=Math.max(0,Math.min(cap,now-b.ts));
- const p=off([b.lat,b.lon],b.trk,b.gs*dt/3600);return[p[0],p[1],Math.max(0,Math.min(47000,b.alt+b.rate/60*dt))]}
-function placeLive(q,now,pnow){const p=dr(q,now);const k=Math.max(0,1-(pnow-q.cl)/6000);q.lat=p[0]+q.ox*k;q.lon=wrapL(p[1]+q.oy*k);q.alt=p[2];q.spd=q.base.gs;q.h=q.base.trk;q.gnd=q.base.gnd;
- const dtc=Math.max(0,Math.min(q.base.alt<10000?240:1200,now-q.base.ts));q.va=q.base.gnd||(q.base.alt<10000&&dtc>=240)?0:q.base.rate/60;
- q.kind=q.gnd?'gnd':q.alt<14000&&q.base.rate<-300?'arr':q.alt<14000&&q.base.rate>300?'dep':'ovr'}
-const liveSaid=new Map();
-function updateLive(dtReal){const now=Date.now()/1000,pn=performance.now();
- for(const q of livePl){placeLive(q,now,pn);q.tt+=dtReal;if(q.tt>3){q.tt=0;q.trail.push([q.lat,q.lon]);if(q.trail.length>80)q.trail.shift()}
-  if(q.alt<2500&&!q.gnd)for(const c of S.pins){const A=BY[c];if(!A)continue;if(Math.abs(A.lat-q.lat)>.2)continue;const d=gd([q.lat,q.lon],[A.lat,A.lon]);if(d<8){const k=q.id+c;const what=q.kind==='arr'?'LANDING':q.kind==='dep'?'DEPARTING':'';if(what&&liveSaid.get(k)!==what){liveSaid.set(k,what);say(0,`${q.cs} ${what} ${c}  ${q.type}`)}}}}
- if(liveSaid.size>3000)liveSaid.clear()}
+function parseRoute(s){if(typeof s!=='string'||!s)return null;const m=s.split('-');if(m.length!==2)return null;const o=BY[m[0]],d=BY[m[1]];return o&&d&&o!==d?{o,d}:null}
+function ingest(d){
+ const pn=performance.now(),now=nowS(),seen=new Set();
+ for(const row of d.ac){
+  if(!Array.isArray(row)||row.length<11)continue;
+  const[hex,cs,t,reg,lat,lon,alt,gs,trk,rate,ts,cat,route,emer]=row;
+  if(typeof hex!=='string'||!isFinite(lat)||!isFinite(lon)||!isFinite(ts)||Math.abs(lat)>90||Math.abs(lon)>180)continue;
+  seen.add(hex);
+  const base={lat:+lat,lon:+lon,ts:+ts,gs:Math.max(0,+gs||0),trk:((+trk||0)%360+360)%360,alt:alt<0?0:Math.max(0,+alt||0),rate:+rate||0,gnd:alt<0};
+  let q=liveMap.get(hex);
+  if(!q){q={id:hex,live:1,hist:[],fi:0,ox:0,oy:0,oh:0,oa:0,cl:0,miss:0,vs:'crz'};liveMap.set(hex,q);q.base=base;placeLive(q,now,pn)}
+  else if(base.ts>q.base.ts){
+   const pl=q.lat,pL=q.lon,ph=q.h,pa=q.alt,wasGnd=q.base.gnd;
+   q.base=base;const p=dr(q,now);
+   if(gd([pl,pL],[p[0],p[1]])>Math.max(4,base.gs/60*1.5)){q.hist=[];q.ox=q.oy=q.oh=q.oa=0;q.fi=0}   // implausible jump: start again
+   else{q.ox=pl-p[0];q.oy=nrm(pL-p[1]);q.oh=nrm(ph-base.trk);q.oa=pa-p[2];q.cl=pn}  // glide from the shown position to the new estimate
+   if(wasGnd!==base.gnd)groundEvent(q,base.gnd);
+  }
+  const c=typeof cs==='string'?cs.trim():'';
+  q.cs=c||reg||hex.toUpperCase();q.hasCs=!!c;q.reg=reg||'';q.type=t||'';q.cat=cat||'';q.emer=emer||'';
+  const rt=parseRoute(route);q.o=rt?rt.o:null;q.d=rt?rt.d:null;
+  q.aln=c&&/^[A-Z]{3}\d/.test(c)?ALN[c.slice(0,3)]||'':'';
+  q.miss=0;
+  const h=q.hist;if(!h.length||base.ts-h[h.length-1][0]>=20)h.push([base.ts,base.lat,base.lon]);
+  while(h.length&&h[0][0]<now-1500)h.shift();
+  if(q.emer&&q.emerSaid!==q.emer){q.emerSaid=q.emer;say(`${q.cs} EMERGENCY ${q.emer.toUpperCase()}`,{k:q.id+'e',pr:3})}
+ }
+ for(const[h,q]of liveMap)if(!seen.has(h)&&++q.miss>=3)liveMap.delete(h);
+ FEED.now=d.now;FEED.count=seen.size;
+ livePl=[...liveMap.values()];
+ if(selP&&selP.live&&!liveMap.has(selP.id))deselect();
+}
+async function loadTrails(){
+ FEED.trails=true;
+ try{const r=await fetch(DATA+'trails.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(!d||!d.tr||!isFinite(d.now))return;
+  for(const h in d.tr){const q=liveMap.get(h),enc=d.tr[h];if(!q||!Array.isArray(enc))continue;const pts=[];let t=0,la=0,lo=0;
+   for(let i=0;i+2<enc.length;i+=3){if(!i){t=d.now-enc[0];la=enc[1];lo=enc[2]}else{t+=enc[i];la+=enc[i+1];lo+=enc[i+2]}pts.push([t,la/1000,lo/1000])}
+   const first=q.hist.length?q.hist[0][0]:Infinity,older=pts.filter(p=>p[0]<first-20);if(older.length)q.hist=older.concat(q.hist)}
+ }catch(e){}
+}
+// Positions are extrapolated from the last report along the reported track and speed,
+// for at most 2.5 min below 10,000 ft and 8 min above. Older reports are not moved and fade out.
+const drCap=b=>b.gnd?(b.gs>4?30:0):b.alt<10000?150:480;
+const staleAfter=b=>b.gnd?300:drCap(b)+30;
+function dr(q,now){const b=q.base,age=Math.max(0,now-b.ts),t=Math.min(age,drCap(b));
+ const p=t>0&&b.gs>0?off([b.lat,b.lon],b.trk,b.gs*t/3600):[b.lat,b.lon];
+ return[p[0],p[1],b.gnd?0:clamp(b.alt+b.rate/60*Math.min(t,45),0,50000),age]}
+function placeLive(q,now,pn){
+ const p=dr(q,now),b=q.base,k=1-smooth((pn-q.cl)/8000);
+ q.lat=p[0]+q.ox*k;q.lon=wrapL(p[1]+q.oy*k);q.alt=Math.max(0,p[2]+q.oa*k);q.h=(b.trk+q.oh*k+360)%360;q.spd=b.gs;q.gnd=b.gnd;q.age=p[3];
+ const sa=staleAfter(b);q.stale=q.age>sa;q.sf=q.stale?clamp(1-(q.age-sa)/90,0,1):1;
+ q.va=b.gnd?0:b.rate/60;
+ const r=b.rate;q.vs=b.gnd?'gnd':(q.vs==='clb'?r>250:r>500)?'clb':(q.vs==='dsc'?r<-250:r<-500)?'dsc':'crz';
+}
+const evState=new Map();
+function updateLive(dt){
+ const now=nowS(),pn=performance.now();let rm=false;
+ for(const q of livePl){placeLive(q,now,pn);if(q.fi<1)q.fi=Math.min(1,q.fi+dt/2.5);
+  if(q.sf<=0){liveMap.delete(q.id);rm=true}else liveNear(q)}
+ if(rm){livePl=[...liveMap.values()];if(selP&&selP.live&&!liveMap.has(selP.id))deselect()}
+ if(evState.size>6000)evState.clear();
+}
+// marks traffic around pinned airports, announces descending aircraft entering 30 nm
+function liveNear(q){
+ q.near='';if(q.alt>14000&&!q.gnd)return;
+ for(const c of S.pins){const A=BY[c];if(!A||Math.abs(A.lat-q.lat)>.8)continue;const d=gd([q.lat,q.lon],[A.lat,A.lon]);if(d>40)continue;
+  q.near=c;const k=q.id+':'+c;
+  if(!q.gnd&&q.vs==='dsc'&&d<30&&q.alt<10000&&!evState.has(k)&&!q.stale){evState.set(k,1);say(`${q.cs} APPROACHING ${c}${q.o?' FROM '+q.o.i:''}`,{k:k+'a',pr:1,ap:c})}
+  break}
+}
+function groundEvent(q,gnd){
+ for(const c of S.pins){const A=BY[c];if(!A)continue;if(gd([q.base.lat,q.base.lon],[A.lat,A.lon])>6)continue;
+  const ty=q.type?'  '+q.type:'';
+  if(gnd)say(`${q.cs} LANDED ${c}${q.o?' FROM '+q.o.i:''}${ty}`,{k:q.id+c+'l',pr:2,ap:c});
+  else say(`${q.cs} DEPARTED ${c}${q.d?' TO '+q.d.i:''}${ty}`,{k:q.id+c+'d',pr:2,ap:c});
+  pulse(A);break}
+}
+const inCover=A=>!COVER||COVER.pts.some(p=>gd([A.lat,A.lon],[p[1],p[2]])<COVER.r);
+/* ================= map data ================= */
+function conv(rs){return rs.map(r=>{const n=r.length/2,a=new Float64Array(r.length);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,sh=0,px=null;
+ for(let i=0;i<n;i++){let x=MX(r[2*i]/100)+sh;const y=MY(r[2*i+1]/100);if(px!==null){if(x-px>.5){sh-=1;x-=1}else if(px-x>.5){sh+=1;x+=1}}px=x;a[2*i]=x;a[2*i+1]=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ return{a,x0,x1,y0,y1}})}
+function prepMap(raw){return{l1:conv(raw.l1),l5:conv(raw.l5),k5:conv(raw.k5||[]),b5:conv(raw.b5||[]),s5:conv(raw.s5||[]),
+ c:(raw.c||[]).map(c=>({x:MX(c[0]/100),y:MY(c[1]/100),pop:c[2]})),t:new Set(raw.t||[])}}
+// 10 m detail, 10x10 degree tiles loaded on demand when zoomed in
+const TILES=new Map();let tileLoads=0,tileVer=0;
+function decTile(rs,tx,ty){const ox=-180+tx*10,oy=-90+ty*10;return(rs||[]).map(r=>{const a=new Float64Array(r.length);let X=0,Y=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ for(let i=0;i+1<r.length;i+=2){X+=r[i];Y+=r[i+1];const x=MX(ox+X/1000),y=MY(oy+Y/1000);a[i]=x;a[i+1]=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ return{a,x0,x1,y0,y1}})}
+function getTile(k){
+ let t=TILES.get(k);if(t){t.used=performance.now();return t.st==='ok'?t:null}
+ if(tileLoads>=4)return null;
+ t={st:'loading',used:performance.now()};TILES.set(k,t);tileLoads++;
+ const[tx,ty]=k.split('_').map(Number);
+ fetch('tiles/'+k+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
+  t.l=decTile(d.l,tx,ty);t.c=decTile(d.c,tx,ty);t.k=decTile(d.k,tx,ty);t.b=decTile(d.b,tx,ty);t.st='ok';tileVer++;
+  if(TILES.size>140){const old=[...TILES.entries()].filter(e=>e[1].st==='ok').sort((a,b)=>a[1].used-b[1].used).slice(0,TILES.size-140);for(const[k2]of old)TILES.delete(k2)}
+ }).catch(()=>{t.st='err';setTimeout(()=>TILES.delete(k),30000)}).finally(()=>{tileLoads--});
+ return null}
+// the detail tiles covering the cached map area, or null while any are still loading
+function detailTiles(){
+ if(+S.detail<1||cam.z<5.6||!MAP.t.size)return null;
+ const wc=WCv,vx0=RC.x-(CX+M)/wc,vx1=RC.x+(cols-CX+M)/wc,vy0=Math.max(0,RC.y-(CY+M)/wc),vy1=Math.min(1,RC.y+(rows-CY+M)/wc);
+ const lat0=ILAT(vy1),lat1=ILAT(vy0);
+ const ty0=clamp(Math.floor((lat0+90)/10),0,17),ty1=clamp(Math.floor((lat1+90)/10),0,17),tx0=Math.floor(vx0*36),tx1=Math.floor(vx1*36);
+ if((tx1-tx0+1)*(ty1-ty0+1)>60)return null;
+ const out=[];let ok=true;const seen=new Set();
+ for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++){const k=(((tx%36)+36)%36)+'_'+ty;if(seen.has(k)||!MAP.t.has(k))continue;seen.add(k);const t=getTile(k);if(t)out.push(t);else ok=false}
+ return ok?out:null}
 
-/* view */
-const st=$('stage'),cB=$('bg'),cD=$('dots'),cG=$('glow');
-const low=document.createElement('canvas'),lc=low.getContext('2d');
-const mapC=document.createElement('canvas'),mc=mapC.getContext('2d');
-let W,H,dpr,cd,cols,rows,cellCss,pat,mapKey='',aptHits=[];
-const WC=()=>256*2**cam.z*dpr/cd;
-const zMin=()=>Math.max(1,Math.log2(W/256));
-function SX(x,wc){let dx=x-cam.x;dx-=Math.round(dx);return cols/2+dx*wc}
-const SY=(y,wc)=>rows/2+(y-cam.y)*wc;
+/* ================= renderer ================= */
+// Everything is drawn into small canvases where one pixel is one LED ("cell"), then scaled up
+// without smoothing and masked with a round LED dot. Bright elements are also drawn into a
+// separate glow layer, so aircraft and highlights bloom while the map stays calm.
+const st=$('stage'),cB=$('bg'),cD=$('dots');
+const mkc=()=>{const c=document.createElement('canvas');return[c,c.getContext('2d')]};
+const[low,lc]=mkc(),[hi,hc]=mkc(),[emit,ec]=mkc(),[mapC,mc]=mkc(),[b1,b1c]=mkc(),[b2,b2c]=mkc();
+const dctx=cD.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=1,cd=3,cols=1,rows=1,cellCss=3,CX=0,CY=0,pat=null,M=0,mapAt=null,inView=0;
+let WCv=1;const RC={x:0,y:0};let OX=0,OY=0;
+const WC=()=>256*2**cam.z*dpr/cd;     // cells per world unit
+const zMin=()=>Math.max(1,Math.log2(Math.max(W,H/.66)/256));
+const zMax=14.5;
+function SX(x){let dx=x-RC.x;dx-=Math.round(dx);return CX+OX+dx*WCv}
+function SY(y){return CY+OY+(y-RC.y)*WCv}
+function snapCam(){WCv=WC();RC.x=Math.round(cam.x*WCv)/WCv;RC.y=Math.round(cam.y*WCv)/WCv}
+
 function layout(){
  dpr=Math.min(3,devicePixelRatio||1);W=innerWidth;H=innerHeight;
  cd=Math.max(2,Math.round(S.dot*dpr));cellCss=cd/dpr;
  const Wd=Math.round(W*dpr),Hd=Math.round(H*dpr);
- cols=Math.ceil(Wd/cd);rows=Math.ceil(Hd/cd);
- for(const c of [cB,cD]){c.width=Wd;c.height=Hd}
- cG.width=Wd>>1;cG.height=Hd>>1;
- low.width=mapC.width=cols;low.height=mapC.height=rows;
- const p=PAL[S.pal];
- const tile=(col)=>{const t=document.createElement('canvas');t.width=t.height=cd;const x=t.getContext('2d');x.fillStyle=col;x.beginPath();x.arc(cd/2,cd/2,cd*(cd<4?.5:.42),0,6.2832);x.fill();return t};
- const b=cB.getContext('2d');b.clearRect(0,0,Wd,Hd);b.fillStyle=b.createPattern(tile(p.un),'repeat');b.fillRect(0,0,Wd,Hd);
- pat=cD.getContext('2d').createPattern(tile('#fff'),'repeat');
- document.documentElement.style.setProperty('--c',rgb(p.arr));
- document.documentElement.style.setProperty('--c2',rgb(S.pal==='board'?[235,235,240]:p.dep));
- cam.z=Math.max(zMin(),cam.z);mapKey='';
+ cols=Math.ceil(Wd/cd);rows=Math.ceil(Hd/cd);CX=Math.floor(cols/2);CY=Math.floor(rows/2);
+ cB.width=cD.width=Wd;cB.height=cD.height=Hd;
+ for(const c of[low,hi,emit]){c.width=cols;c.height=rows}
+ b1.width=Math.ceil(cols/2);b1.height=Math.ceil(rows/2);b2.width=Math.ceil(cols/5);b2.height=Math.ceil(rows/5);
+ M=Math.ceil(Math.max(cols,rows)*.2)+16;mapC.width=cols+2*M;mapC.height=rows+2*M;
+ const p=pal();
+ const tile=lit=>{const t=document.createElement('canvas');t.width=t.height=cd;const x=t.getContext('2d');
+  if(cd>=4){const g=x.createRadialGradient(cd/2,cd/2,0,cd/2,cd/2,cd/2);
+   if(lit){g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.5,'rgba(255,255,255,.96)');g.addColorStop(.78,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)')}
+   else{g.addColorStop(0,p.un);g.addColorStop(.7,p.un);g.addColorStop(1,'rgba(0,0,0,0)')}
+   x.fillStyle=g;x.fillRect(0,0,cd,cd)}
+  else{x.fillStyle=lit?'#fff':p.un;x.beginPath();x.arc(cd/2,cd/2,cd*.5,0,6.2832);x.fill()}
+  return t};
+ const b=cB.getContext('2d');b.fillStyle=p.bg;b.fillRect(0,0,Wd,Hd);b.fillStyle=b.createPattern(tile(false),'repeat');b.fillRect(0,0,Wd,Hd);
+ pat=dctx.createPattern(tile(true),'repeat');
+ const r=document.documentElement.style;r.setProperty('--c',rgb(p.arr));r.setProperty('--c2',rgb(p.txt));r.setProperty('--bg',p.bg);
+ document.querySelector('meta[name=theme-color]').content=p.bg;
+ mapAt=null;applyLook();clampCam();
+}
+function applyLook(){
+ cD.style.filter=S.bright===1?'':`brightness(${S.bright})`;
+ cB.style.opacity=clamp(S.bright,.5,1.3);
+ document.body.classList.toggle('crt',+S.crt===1);
 }
 
-function prepMap(raw){
- const conv=rs=>rs.map(r=>{const n=r.length/2,a=new Float64Array(r.length);let x0=1,x1=0,y0=1,y1=0;
-  let sh=0,px=null;for(let i=0;i<n;i++){let x=MX(r[2*i]/100)+sh;const y=MY(r[2*i+1]/100);if(px!==null){if(x-px>.5){sh-=1;x-=1}else if(px-x>.5){sh+=1;x+=1}}px=x;a[2*i]=x;a[2*i+1]=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
-  return{a,x0,x1,y0,y1}});
- return{l1:conv(raw.l1),l5:conv(raw.l5),b5:conv(raw.b5)};
-}
-
-function drawMap(){
- const p=PAL[S.pal],wc=WC(),c=mc;c.clearRect(0,0,cols,rows);
- const vx0=cam.x-cols/2/wc,vx1=cam.x+cols/2/wc,vy0=cam.y-rows/2/wc,vy1=cam.y+rows/2/wc;
+/* ---- the cached map layer: redrawn only when zoom, size or style change, or the view leaves its margin ---- */
+function drawMap(det){
+ const p=pal(),wc=WCv,c=mc,Wm=mapC.width,Hm=mapC.height,z=cam.z,detail=+S.detail;OX=OY=M;
+ c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.clearRect(0,0,Wm,Hm);c.lineJoin='round';c.lineCap='round';c.setLineDash([]);
+ const vx0=RC.x-(CX+M)/wc,vx1=RC.x+(Wm-CX-M)/wc,vy0=RC.y-(CY+M)/wc,vy1=RC.y+(Hm-CY-M)/wc;
  const ks=[];for(let k=Math.floor(vx0)-1;k<=Math.floor(vx1)+1;k++)ks.push(k);
- const ox=k=>cols/2+(k-cam.x)*wc,oy=rows/2-cam.y*wc;
+ const ox=k=>CX+M+(k-RC.x)*wc,oy=CY+M-RC.y*wc;
+ const add=(pa,set,closed)=>{for(const k of ks){const X=ox(k);for(const r of set){if(r.x1+k<vx0||r.x0+k>vx1||r.y1<vy0||r.y0>vy1)continue;const a=r.a,n=a.length;
+   let lx=X+a[0]*wc,ly=oy+a[1]*wc;pa.moveTo(lx,ly);
+   for(let i=2;i<n;i+=2){const x=X+a[i]*wc,y=oy+a[i+1]*wc;if(i<n-2&&Math.abs(x-lx)+Math.abs(y-ly)<.7)continue;pa.lineTo(x,y);lx=x;ly=y}if(closed)pa.closePath()}}};
+ // graticule: a sparse grid of single LEDs
+ if(detail>=1&&z<6.5){const s=z<3?30:z<4.6?15:10,stp=3;c.fillStyle=rgb(p.ring,.9);
+  for(const k of ks)for(let l=-180;l<180;l+=s){const x=Math.round(ox(k)+MX(l)*wc);if(x<0||x>=Wm)continue;for(let y=(Math.round(oy)%stp+stp)%stp;y<Hm;y+=stp)c.fillRect(x,y,1,1)}
+  for(let l=-60;l<=80;l+=s){const y=Math.round(oy+MY(l)*wc);if(y<0||y>=Hm)continue;for(let x=0;x<Wm;x+=stp)c.fillRect(x,y,1,1)}}
+ // land, lakes, borders, coast
+ const landP=new Path2D(),lakeP=new Path2D(),bordP=new Path2D();let coastP;
+ if(det){coastP=new Path2D();for(const t of det){add(landP,t.l,true);add(coastP,t.c,false);add(lakeP,t.k,true);add(bordP,t.b,false)}}
+ else{add(landP,z<3.2?MAP.l1:MAP.l5,true);coastP=landP;if(z>=3)add(lakeP,MAP.k5,true);add(bordP,MAP.b5,false)}
+ c.fillStyle=rgb(p.land);c.fill(landP,'evenodd');
+ c.strokeStyle=rgb(p.coast);c.lineWidth=2.2;c.globalAlpha=.11;c.stroke(coastP);c.globalAlpha=1;   // soft shelf glow along every shore
+ c.globalCompositeOperation='destination-out';c.fill(lakeP,'evenodd');c.globalCompositeOperation='source-over';
  c.lineWidth=1;
- // graticule
- if(cam.z<7){const s=cam.z<3?30:cam.z<5?10:5;c.strokeStyle=rgb(p.ring,.75);c.setLineDash([1,3]);c.beginPath();
-  for(const k of ks)for(let l=-180;l<180;l+=s){const x=Math.round(ox(k)+MX(l)*wc)+.5;c.moveTo(x,0);c.lineTo(x,rows)}
-  for(let l=-80;l<=80;l+=s){const y=Math.round(oy+MY(l)*wc)+.5;c.moveTo(0,y);c.lineTo(cols,y)}c.stroke();c.setLineDash([])}
- // land
- const draw=(set,closed)=>{const pa=new Path2D();for(const k of ks)for(const r of set){if(r.x1+k<vx0||r.x0+k>vx1||r.y1<vy0||r.y0>vy1)continue;const a=r.a,X=ox(k);
-  pa.moveTo(X+a[0]*wc,oy+a[1]*wc);let lx=0,ly=0;for(let i=2;i<a.length;i+=2){const x=X+a[i]*wc,y=oy+a[i+1]*wc;if(Math.abs(x-lx)+Math.abs(y-ly)<.6&&i<a.length-2)continue;pa.lineTo(x,y);lx=x;ly=y}if(closed)pa.closePath()}return pa};
- const land=draw(cam.z<3.5?MAP.l1:MAP.l5,true);
- c.fillStyle=rgb(p.land);c.fill(land,'evenodd');
- if(cam.z>=3)
-  {c.strokeStyle=rgb(p.bord);c.stroke(draw(MAP.b5,false))}
- c.strokeStyle=rgb(p.coast);c.stroke(land);
- // airports
- aptHits=[];const boxes=[];const z=cam.z;
- const vis=[];for(const A of AP){if(!A.L&&z<5&&!isPin(A))continue;const x=SX(A.x,wc),y=SY(A.y,wc);if(x<-40||y<-40||x>cols+40||y>rows+40)continue;vis.push([A,x,y])}
- // runways
- if(z>=8.5){for(const[A,x,y]of vis){const pn=isPin(A);const act=pn&&A.cfg?[A.cfg.arr.name,A.cfg.dep.name]:[];
-  for(const r of A.rw){const on=act.includes(r[0])||act.includes(r[3]);c.strokeStyle=rgb(p.rwy,on?1:pn?.6:.35);c.lineWidth=z>=12.5?2:1;
-   const a=[SX(MX(r[2]),wc),SY(MY(r[1]),wc)],b=[SX(MX(r[5]),wc),SY(MY(r[4]),wc)];c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
-   if(z>=11.5){c.fillStyle=rgb(p.rwy,on?.9:.45);const u=b[0]-a[0],v=b[1]-a[1],L=Math.hypot(u,v)||1;txt(c,r[0],a[0]-u/L*7-5,a[1]-v/L*7-2);txt(c,r[3],b[0]+u/L*7-5,b[1]+v/L*7-2)}}}
-  c.lineWidth=1}
- // rings + fixes for pins
- if(z>=6.5)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const x=SX(A.x,wc),y=SY(A.y,wc);const k=wc/(21600*Math.cos(A.lat*D2R));
-  c.fillStyle=rgb(p.ring);for(let r=10;r<=60;r+=10){const R=r*k;if(R>Math.max(cols,rows)*1.5)break;const s=3/R;for(let a=0;a<6.2832;a+=s)c.fillRect(Math.round(x+Math.sin(a)*R),Math.round(y-Math.cos(a)*R),1,1);if(z>=8)txt(c,String(r),x+2,y-R+2)}
-  if(z>=7.5)for(const f of A.cfg.fixes){const fx=Math.round(SX(MX(f.p[1]),wc)),fy=Math.round(SY(MY(f.p[0]),wc));c.fillStyle=rgb(p.ring,1.7);[[0,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]].forEach(([a,b])=>c.fillRect(fx+a,fy+b,1,1));c.fillStyle=rgb(p.ring,1.35);txt(c,f.n,fx+3,fy-2)}}
- // airport dots + labels (pins first)
- vis.sort((a,b)=>(isPin(b[0])-isPin(a[0]))||(b[0].L-a[0].L));
- for(const[A,x,y]of vis){const pn=isPin(A),xi=Math.floor(x),yi=Math.floor(y);
-  c.fillStyle=pn?rgb(p.arr):rgb(p.apt,(A.L?1:.55)*(z<5?.4:1));
-  if(z<8.5||!A.rw.length){c.fillRect(xi,yi,1,1);if(pn||(A.L&&z>=5)){c.globalAlpha=.5;c.fillRect(xi-1,yi,1,1);c.fillRect(xi+1,yi,1,1);c.fillRect(xi,yi-1,1,1);c.fillRect(xi,yi+1,1,1);c.globalAlpha=1}}
-  if(pn){c.fillStyle=rgb(p.arr,.8);[[-3,-3],[-2,-3],[-3,-2],[3,-3],[2,-3],[3,-2],[-3,3],[-2,3],[-3,2],[3,3],[2,3],[3,2]].forEach(([a,b])=>c.fillRect(xi+a,yi+b,1,1))}
-  aptHits.push([A,x,y]);
-  const show=pn||(A.L&&z>=4.5)||z>=7;
-  if(show){const w=A.i.length*4-1,bx=xi+(z>=8.5&&A.rw.length?6:4),by=yi-2;
-   if(pn||!boxes.some(b=>bx<b[0]+b[2]+2&&bx+w+2>b[0]&&by<b[1]+7&&by+7>b[1])){boxes.push([bx,by,w]);c.fillStyle=pn?rgb(p.arr):rgb(p.apt,A.L?1.15:.7);txt(c,A.i,bx,by)}}}
+ if(!det&&z>=3){c.globalAlpha=.7;c.stroke(lakeP);c.globalAlpha=1}
+ if(detail>=1&&(z>=4.3||(detail===2&&z>=3.4))){const sp=new Path2D();add(sp,MAP.s5,false);c.strokeStyle=rgb(p.bord,.75);c.setLineDash([1,2]);c.stroke(sp)}
+ if(z>=2.4){c.strokeStyle=rgb(p.bord);c.setLineDash(z<5?[2,2]:[]);c.stroke(bordP)}
+ c.setLineDash([]);c.strokeStyle=rgb(p.coast);c.stroke(coastP);
+ // city lights
+ if(detail>=1&&z>=2.2&&z<7.5){const minPop=z<3?4000:z<4?1500:z<5.5?700:400;c.fillStyle=rgb(p.city);
+  for(const k of ks){const X=ox(k);for(const ct of MAP.c){if(ct.pop<minPop)break;const x=X+ct.x*wc,y=oy+ct.y*wc;if(x<0||y<0||x>=Wm||y>=Hm)continue;
+   const s=clamp(Math.log10(ct.pop/300)/1.6,.25,1);const xi=Math.floor(x),yi=Math.floor(y);c.globalAlpha=s;c.fillRect(xi,yi,1,1);
+   if(ct.pop>6000&&z>=3.5){c.globalAlpha=s*.4;c.fillRect(xi-1,yi,1,1);c.fillRect(xi+1,yi,1,1);c.fillRect(xi,yi-1,1,1);c.fillRect(xi,yi+1,1,1)}}}
+  c.globalAlpha=1}
+ drawAirports(c,p,wc,z,Wm,Hm);
+ OX=OY=0;
 }
+let aptVis=[];
+function drawAirports(c,p,wc,z,Wm,Hm){
+ aptVis=[];const vis=[];
+ for(const A of AP){const pn=isPin(A);if(!pn&&!A.L&&z<5)continue;if(!pn&&!A.L&&z<6.2&&+S.detail<2)continue;const x=SX(A.x),y=SY(A.y);if(x<-40||y<-40||x>Wm+40||y>Hm+40)continue;vis.push([A,x,y])}
+ const ftToCells=lat=>wc/(40075016/0.3048*Math.cos(lat*D2R));
+ // runways
+ if(z>=8.3)for(const[A,x,y]of vis){const pn=isPin(A),cf=pn&&A.cfg,act=cf?[A.cfg.arr.name,A.cfg.dep.name]:[];const k=ftToCells(A.lat);
+  for(const r of A.rw){const on=act.includes(r[0])||act.includes(r[3]);
+   const a=[SX(MX(r[2])),SY(MY(r[1]))],b=[SX(MX(r[5])),SY(MY(r[4]))];
+   c.strokeStyle=rgb(p.rwy,on?.95:pn?.55:.34);c.lineWidth=Math.max(1,150*k);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+   if(z>=11){c.fillStyle=rgb(p.rwy,on?1:.6);const u=b[0]-a[0],v=b[1]-a[1],L=Math.hypot(u,v)||1;   // threshold lights
+    for(const[px,py]of[a,b])for(let s=-1;s<=1;s++)c.fillRect(Math.round(px-v/L*s),Math.round(py+u/L*s),1,1);
+    if(z>=11.6){c.fillStyle=rgb(p.rwy,on?.9:.45);txt(c,r[0],a[0]-u/L*8-5,a[1]-v/L*8-2);txt(c,r[3],b[0]+u/L*8-5,b[1]+v/L*8-2)}}}
+  c.lineWidth=1}
+ // pinned airports: range rings, entry fixes, extended centreline and departure path
+ if(z>=6.3)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const x=SX(A.x),y=SY(A.y);const k=wc/(21600*Math.cos(A.lat*D2R));
+  c.fillStyle=rgb(p.ring);for(let r=10;r<=60;r+=10){const R=r*k;if(R>Math.max(Wm,Hm)*1.5)break;const s=Math.max(2.2,R*.035)/R;for(let a=0;a<6.2832;a+=s)c.fillRect(Math.round(x+Math.sin(a)*R),Math.round(y-Math.cos(a)*R),1,1);if(z>=8&&R>14)txt(c,String(r),x+2,y-R+2)}
+  const ln=(from,brg,nm0,nm1,step,col)=>{c.fillStyle=col;const L=(nm1-nm0)*k,n=Math.max(1,Math.floor(L/step));for(let i=0;i<=n;i++){const q=off(from,brg,nm0+(nm1-nm0)*i/n);c.fillRect(Math.round(SX(MX(q[1]))),Math.round(SY(MY(q[0]))),1,1)}};
+  if(z>=7){const R=A.cfg.arr,D=A.cfg.dep;ln(R.thr,R.h+180,.6,12,3,rgb(p.arr,.42));ln(D.end,D.h,.4,4,4,rgb(p.dep,.3))}
+  if(z>=7.5)for(const f of A.cfg.fixes){const fx=Math.round(SX(MX(f.p[1]))),fy=Math.round(SY(MY(f.p[0])));c.fillStyle=rgb(p.ring,1.8);[[0,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]].forEach(([a,b])=>c.fillRect(fx+a,fy+b,1,1));if(z>=8.2){c.fillStyle=rgb(p.ring,1.4);txt(c,f.n,fx+3,fy-2)}}}
+ // markers and labels, pinned airports first
+ vis.sort((a,b)=>(isPin(b[0])-isPin(a[0]))||(b[0].L-a[0].L));const boxes=[];
+ for(const[A,x,y]of vis){const pn=isPin(A),xi=Math.floor(x),yi=Math.floor(y),sel=A===selA;
+  c.fillStyle=sel?rgb(p.sel):pn?rgb(p.arr):rgb(p.apt,(A.L?1:.55)*(z<5?.45:1));
+  if(z<8.3||!A.rw.length){c.fillRect(xi,yi,1,1);if(pn||sel||(A.L&&z>=5)){c.globalAlpha=pn||sel?.6:.4;c.fillRect(xi-1,yi,1,1);c.fillRect(xi+1,yi,1,1);c.fillRect(xi,yi-1,1,1);c.fillRect(xi,yi+1,1,1);c.globalAlpha=1}}
+  if(pn||sel){c.fillStyle=sel?rgb(p.sel,.9):rgb(p.arr,.75);const e=z>=8.3?5:3;for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]]){c.fillRect(xi+sx*e,yi+sy*e,1,1);c.fillRect(xi+sx*(e-1),yi+sy*e,1,1);c.fillRect(xi+sx*e,yi+sy*(e-1),1,1)}}
+  aptVis.push(A);
+  const show=pn||sel||(A.L&&z>=4.5)||z>=7.2;
+  if(show){const big=(pn||sel)&&z>=3.5,w=tw(A.i,big),h=big?7:5,bx=xi+(z>=8.3&&A.rw.length?7:pn?5:4),by=yi-(big?3:2);
+   if(pn||sel||!boxes.some(b=>bx<b[0]+b[2]+3&&bx+w+3>b[0]&&by<b[1]+b[3]+2&&by+h+2>b[1])){boxes.push([bx,by,w,h]);c.fillStyle=sel?rgb(p.sel):pn?rgb(p.arr):rgb(p.apt,A.L?1.15:.7);txt(c,A.i,bx,by,big)}}}
+}
+
+/* ---- dynamic layers ---- */
+const PLANE=(()=>{const h=[[0,-.5],[.06,-.4],[.075,-.12],[.5,.1],[.5,.18],[.075,.08],[.055,.33],[.2,.43],[.2,.5],[0,.46]];const p=new Path2D();p.moveTo(0,-.5);
+ for(const[x,y]of h.slice(1))p.lineTo(x,y);for(const[x,y]of h.slice(1,-1).reverse())p.lineTo(-x,y);p.closePath();return p})();
+// a point between LEDs lights its neighbours in proportion, so slow movement is continuous rather than stepping
+function splat(c,x,y,a){x-=.5;y-=.5;const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+ c.globalAlpha=a*Math.min(1,(1-fx)*(1-fy)*1.6);c.fillRect(ix,iy,1,1);c.globalAlpha=a*Math.min(1,fx*(1-fy)*1.6);c.fillRect(ix+1,iy,1,1);
+ c.globalAlpha=a*Math.min(1,(1-fx)*fy*1.6);c.fillRect(ix,iy+1,1,1);c.globalAlpha=a*Math.min(1,fx*fy*1.6);c.fillRect(ix+1,iy+1,1,1)}
+const colKey=q=>q===selP?'sel':q.vs==='clb'?'dep':q.vs==='dsc'?'arr':q.vs==='gnd'?'gnd':'ovr';
+const alphaOf=q=>(q.fi??1)*(q.fade??1)*(q.sf??1);
+const trailLen=q=>{const n=+S.trail;const L=q.live?[0,180,480,1200][n]:[0,150,420,1200][n];return q===selP?Math.max(L,900):L};
+
+function drawTrails(set,P){
+ if(!+S.trail&&!selP)return;
+ const z=cam.z,buckets=new Map(),NB=7,lim=cols/2;
+ const add=(key,b,x0,y0,x1,y1)=>{const kk=key+b;let pa=buckets.get(kk);if(!pa){pa=new Path2D();buckets.set(kk,pa);pa.key=key;pa.b=b}pa.moveTo(x0,y0);pa.lineTo(x1,y1)};
+ const nowL=nowS();
+ for(const q of set){
+  const sel=q===selP;if(!sel&&(!q.vis||z<4.5||q.vs==='gnd'||!+S.trail))continue;
+  const tr=q.live?q.hist:q.trail;if(!tr||!tr.length)continue;
+  const L=trailLen(q);if(!L)continue;const now=q.live?nowL:simT,key=colKey(q),base=(sel?.95:.5)*alphaOf(q);
+  let px=q.sx,py=q.sy,pt=now;
+  for(let i=tr.length-1;i>=0;i--){const pnt=tr[i],age=now-pnt[0];if(age>L)break;
+   const x=SX(MX(pnt[2])),y=SY(MY(pnt[1]));
+   if(Math.abs(x-px)<lim){const a=base*Math.pow(1-((age+(now-pt))/2)/L,1.5);const b=Math.min(NB-1,Math.floor(a*NB));if(b>=0&&a>.02)add(key,b,px,py,x,y)}
+   px=x;py=y;pt=pnt[0]}}
+ lc.lineWidth=1;lc.lineCap='round';lc.lineJoin='round';
+ for(const pa of buckets.values()){lc.globalAlpha=(pa.b+.6)/NB;lc.strokeStyle=rgb(P[pa.key]);lc.stroke(pa)}
+ lc.globalAlpha=1;
+}
+
+// route geometry (great circles through the remaining waypoints), cached briefly per aircraft
+function routePts(q,now){
+ if(q.rc&&now-q.rc.t<500)return q.rc;
+ let wp=null;
+ if(q.live){if(q.d&&!q.gnd)wp=[[q.d.lat,q.d.lon]]}
+ else if(q.ph==='air'&&q.wps&&q.wps.length)wp=q.wps.map(w=>w.p);
+ if(!wp){q.rc={t:now,ahead:null,flown:null};return q.rc}
+ const ahead=[[q.lat,q.lon]];let a=[q.lat,q.lon];
+ for(const w of wp){const d=gd(a,w),n=clamp(Math.round(d/35),1,60);for(let i=1;i<=n;i++)ahead.push(n>1?inter(a,w,i/n):w);a=w}
+ let flown=null;const o=q.o;
+ if(q===selP&&o){const d=gd([o.lat,o.lon],[q.lat,q.lon]),n=clamp(Math.round(d/35),1,60);flown=[];for(let i=0;i<=n;i++)flown.push(inter([o.lat,o.lon],[q.lat,q.lon],i/n))}
+ q.rc={t:now,ahead,flown};return q.rc}
+function routeShown(q){
+ if(q===selP)return true;const r=+S.routes;if(!r||q.vs==='gnd')return false;
+ if(+S.ambient&&r<2&&cam.z<6)return false;
+ if(r===1){if(q.live)return q.vis&&cam.z>=4.5&&!!q.d&&(isPin(q.d)||(q.o&&isPin(q.o)));return q.vis&&cam.z>=5.5&&(!!q.pat||!!q.dp)}
+ return q.vis&&cam.z>=4&&(!q.live||!!q.d)}
+// a route is a dotted line of single LEDs whose phase is anchored at the destination, so the dots stay still while the aircraft moves
+function dottedRoute(pts,spacing,alpha,col,pulseAt){
+ const sp=pts.map(p=>[SX(MX(p[1])),SY(MY(p[0]))]);
+ let total=0;const seg=[];for(let i=1;i<sp.length;i++){const L=Math.hypot(sp[i][0]-sp[i-1][0],sp[i][1]-sp[i-1][1]);seg.push(L>cols/2?-1:L);if(L<=cols/2)total+=L}
+ lc.fillStyle=col;let dEnd=0;
+ for(let i=sp.length-1;i>0;i--){const L=seg[i-1];if(L<0)continue;const[x1,y1]=sp[i],[x0,y0]=sp[i-1];
+  for(let m=Math.ceil(dEnd/spacing)*spacing;m<dEnd+L;m+=spacing){const f=(m-dEnd)/L,x=x1+(x0-x1)*f,y=y1+(y0-y1)*f;if(x<0||y<0||x>=cols||y>=rows)continue;
+   const xi=Math.round(x),yi=Math.round(y);lc.globalAlpha=alpha;lc.fillRect(xi,yi,1,1);
+   if(pulseAt!==undefined){const s=total-m,g=Math.exp(-(((s-pulseAt)/5)**2));if(g>.05){hc.globalAlpha=g*.9;hc.fillStyle=col;hc.fillRect(xi,yi,1,1)}}}
+  dEnd+=L}
+ return total}
+function drawRoutes(set,P,t){
+ const now=performance.now(),mo=motion();let n=0;
+ for(const q of set){if(!routeShown(q))continue;if(++n>260&&q!==selP)continue;
+  const sel=q===selP,r=routePts(q,now);if(!r.ahead)continue;const col=rgb(sel?P.sel:P[colKey(q)]),a=alphaOf(q);
+  const pulse=mo&&(sel||q.pat||q.dp||+S.routes<2)?((t*24+(hash(String(q.id))%97))%(sel?220:150)):undefined;
+  dottedRoute(r.ahead,sel?2:3,(sel?.8:.3)*a,col,pulse);
+  if(sel&&r.flown)dottedRoute(r.flown,4,.22,col)}
+ lc.globalAlpha=hc.globalAlpha=1;
+}
+
+function drawPlane(c,q,col,a,t){
+ const z=cam.z,x=q.sx,y=q.sy,sel=q===selP;c.fillStyle=col;
+ if((z<4||q.vs==='gnd'&&z<9)&&!sel){splat(c,x,y,q.vs==='gnd'?a*.75:a);return}
+ if(z<6.3&&!sel){const u=Math.sin(q.h*D2R),v=-Math.cos(q.h*D2R);splat(c,x,y,a);splat(c,x-u*1.7,y-v*1.7,a*.38);return}
+ let L=z<8?5:z<10?6:7;if(HEAVY.test(q.type)||q.cat==='A5')L+=1;else if(LIGHT.test(q.type)||q.cat==='A1'||q.cat==='A7')L-=1.4;if(q.vs==='gnd')L-=1;if(sel)L+=1.5;
+ c.globalAlpha=a;c.setTransform(L,0,0,L,0,0);c.translate(x/L,y/L);c.rotate(q.h*D2R);c.fill(PLANE);c.setTransform(1,0,0,1,0,0);
+ if(q.live&&q.stale){c.globalAlpha=a*.6;c.fillStyle='#000';c.fillRect(Math.floor(x),Math.floor(y),1,1)}   // hollow centre: no longer updated
+}
+function drawBrackets(c,q,col,t,L){
+ const xi=Math.floor(q.sx),yi=Math.floor(q.sy),e=Math.round(L);c.fillStyle=col;c.globalAlpha=motion()?.55+.45*Math.sin(t*3.2):.9;
+ for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]]){c.fillRect(xi+sx*e,yi+sy*e,1,1);c.fillRect(xi+sx*(e-1),yi+sy*e,1,1);c.fillRect(xi+sx*e,yi+sy*(e-1),1,1)}
+ c.globalAlpha=1}
 
 const pad3=n=>String(Math.max(0,Math.round(n))).padStart(3,'0');
 function tagOf(q){
- if(q.gnd||q.ph==='roll'||(q.ph==='out'&&q.alt<=0))return[q.cs,'GND '+pad3(q.spd)];
- const ar=q.va<-3?'_':q.va>3?'^':' ';
- return[q.cs,(q.alt>=18000?'FL'+Math.round(q.alt/100):pad3(q.alt/100))+ar+' '+pad3(q.spd)];
+ if(q.vs==='gnd')return[q.cs,'GND '+pad3(q.spd)];
+ const ar=q.va<-4?'_':q.va>4?'^':' ';
+ return[q.cs,(q.alt>=18000?'FL'+Math.round(q.alt/100):pad3(q.alt/100))+ar+pad3(q.spd)+(q.live&&q.stale?'?':'')];
 }
-const colOf=q=>{const p=PAL[S.pal];if(q.live)return q.kind==='arr'?p.arr:q.kind==='dep'?p.dep:q.kind==='gnd'?p.apt:p.ovr;return q.pat?p.arr:q.dp?p.dep:p.ovr};
+const aptTraffic=q=>q.live?!!q.near:!!q.loc;
+function drawLabels(set,P){
+ const mode=+S.labels,z=cam.z,amb=+S.ambient,list=[];
+ for(const q of set){if(!q.vis)continue;let show=q===selP||q===hoverP;
+  if(!show&&mode===1)show=amb?(z>=7.5&&aptTraffic(q)&&q.vs!=='gnd'):(z>=8.5&&(q.vs!=='gnd'||z>=11))||(z>=6.5&&aptTraffic(q)&&(q.vs!=='gnd'||z>=9.5));
+  if(!show&&mode===2)show=z>=5.2&&(q.vs!=='gnd'||z>=9);
+  if(show)list.push(q)}
+ list.sort((a,b)=>(b===selP)-(a===selP)||(b===hoverP)-(a===hoverP)||aptTraffic(b)-aptTraffic(a)||(b.vs!=='crz')-(a.vs!=='crz'));
+ const boxes=[];let n=0;
+ // pinned and selected airport labels stay readable: tags avoid them
+ if(cam.z>=3.5)for(const A of S.pins.map(c=>BY[c]).concat(selA?[selA]:[])){if(!A)continue;const xi=Math.floor(SX(A.x)),yi=Math.floor(SY(A.y));boxes.push([xi+(cam.z>=8.3&&A.rw.length?7:5),yi-3,tw(A.i,true),7]);boxes.push([xi-3,yi-3,6,6])}
+ for(const q of list){if(n>=90)break;const sel=q===selP,[l1,l2]=tagOf(q),big=sel;
+  const w=Math.max(tw(l1,big),amb&&!sel?0:tw(l2)),h=amb&&!sel?5:big?13:11,g=sel?7:4;let pos=null;
+  for(const[dx,dy]of[[g,-h-g+2],[g,g-1],[-w-g,-h-g+2],[-w-g,g-1]]){const bx=Math.round(q.sx+dx),by=Math.round(q.sy+dy);if(bx<1||by<1||bx+w>cols-1||by+h>rows-1)continue;
+   if(!boxes.some(b=>bx<b[0]+b[2]+2&&bx+w+2>b[0]&&by<b[1]+b[3]+2&&by+h+2>b[1])){pos=[bx,by];break}}
+  if(!pos)continue;n++;boxes.push([pos[0],pos[1],w,h]);
+  const f=alphaOf(q)*(sel||q===hoverP||aptTraffic(q)?1:.62),col=sel?P.sel:P[colKey(q)];
+  lc.globalAlpha=1;lc.clearRect(pos[0]-1,pos[1]-1,w+2,h+2);
+  lc.globalAlpha=f*.32;lc.strokeStyle=rgb(col);lc.lineWidth=1;lc.beginPath();lc.moveTo(q.sx,q.sy);lc.lineTo(pos[0]+(pos[0]>q.sx?-1:w+1),pos[1]+(pos[1]<q.sy?h+1:-1));lc.stroke();
+  lc.globalAlpha=f;lc.fillStyle=rgb(col,1.1);txt(lc,l1,pos[0],pos[1],big);
+  if(!(amb&&!sel)){lc.globalAlpha=f*.8;lc.fillStyle=rgb(col);txt(lc,l2,pos[0],pos[1]+(big?8:6))}}
+ lc.globalAlpha=1;
+}
+// approach lights ("the rabbit") on active arrival runways, and activity rings when something lands or departs
+function drawAirportFx(P,t,now){
+ const z=cam.z,mo=motion();
+ if(z>=9.3)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const R=A.cfg.arr;
+  for(let i=1;i<=12;i++){const q=off(R.thr,R.h+180,i*.11);const x=Math.floor(SX(MX(q[1]))),y=Math.floor(SY(MY(q[0])));
+   const ph=((t*1.1-i/12)%1+1)%1;const a=mo?(ph<.09?1:.18):.35;hc.globalAlpha=a;hc.fillStyle=rgb(P.rwy);hc.fillRect(x,y,1,1)}}
+ for(let i=pulses.length-1;i>=0;i--){const e=pulses[i],age=(now-e.t0)/2800;if(age>=1){pulses.splice(i,1);continue}if(z>=10)continue;
+  const x=SX(e.A.x),y=SY(e.A.y),R=2+age*13,s=Math.max(.35,1.6/R);hc.fillStyle=rgb(P.arr);hc.globalAlpha=(1-age)*.75;
+  for(let a=0;a<6.2832;a+=s)hc.fillRect(Math.round(x+Math.cos(a)*R),Math.round(y+Math.sin(a)*R),1,1)}
+ hc.globalAlpha=1;
+}
 
-let inView=0;
-function draw(t){
- const planes=VIEW();const p=PAL[S.pal],wc=WC(),z=cam.z;
- const key=[cam.x,cam.y,cam.z,cols,rows,S.pal,S.pins.join()].join();
- if(key!==mapKey){drawMap();mapKey=key}
- lc.globalAlpha=1;lc.clearRect(0,0,cols,rows);lc.drawImage(mapC,0,0);lc.lineWidth=1;
- // approach lights
- if(z>=10)for(const code of S.pins){const A=BY[code];if(!A||!A.cfg)continue;const R=A.cfg.arr;lc.fillStyle=rgb(p.rwy);
-  for(let i=1;i<=10;i++){const q=off(R.thr,R.h+180,i*.12);const ph=((t*1.2+i/10)%1+1)%1;lc.globalAlpha=ph<.12?1:.2;lc.fillRect(Math.floor(SX(MX(q[1]),wc)),Math.floor(SY(MY(q[0]),wc)),1,1)}}
- // positions
+function render(now){
+ const t=now/1000,P=pal(),PR=window.__prof,T0=performance.now(),mark=PR?(k,t0)=>{PR[k]=(PR[k]||0)+performance.now()-t0}:()=>{};
+ snapCam();
+ const set=VIEW();
+ const det=detailTiles();
+ const key=[S.pal,cols,rows,S.detail,S.pins.join(),selA?selA.i:'',det?'d'+tileVer:'g'].join('|');
+ let dx=0,dy=0;
+ if(mapAt&&mapAt.key===key&&mapAt.wc===WCv){let ddx=RC.x-mapAt.x;ddx-=Math.round(ddx);dx=Math.round(ddx*WCv);dy=Math.round((RC.y-mapAt.y)*WCv);if(Math.abs(dx)>M-4||Math.abs(dy)>M-4)mapAt=null}
+ else mapAt=null;
+ if(!mapAt){const t1=performance.now();drawMap(det);mark('map',t1);mapAt={x:RC.x,y:RC.y,wc:WCv,key};dx=dy=0}
+ lc.setTransform(1,0,0,1,0,0);lc.globalAlpha=1;lc.globalCompositeOperation='source-over';lc.clearRect(0,0,cols,rows);lc.drawImage(mapC,-M-dx,-M-dy);
+ hc.setTransform(1,0,0,1,0,0);hc.globalAlpha=1;hc.clearRect(0,0,cols,rows);
  inView=0;
- for(const q of planes){q.sx=SX(MX(q.lon),wc);q.sy=SY(MY(q.lat),wc);q.vis=q.sx>-4&&q.sy>-4&&q.sx<cols+4&&q.sy<rows+4;if(q.vis)inView++}
- // routes
- lc.setLineDash([1,2]);
- for(const q of planes){const sel=q===selP;if(q.live||!q.wps.length||!(sel||(S.routes&&z>=6&&(q.pat||q.dp)&&q.vis)))continue;
-  lc.globalAlpha=sel?.9:.22;lc.strokeStyle=rgb(colOf(q));lc.beginPath();lc.moveTo(q.sx,q.sy);let a=[q.lat,q.lon];
-  for(const w of q.wps){const d=gd(a,w.p);const n=Math.min(40,Math.max(1,d/60|0));for(let i=1;i<=n;i++){const m=n>1?inter(a,w.p,i/n):w.p;lc.lineTo(SX(MX(m[1]),wc),SY(MY(m[0]),wc))}a=w.p}lc.stroke()}
- lc.setLineDash([]);
- // trails
- if(z>=5.5)for(const q of planes){if(!q.vis&&q!==selP)continue;const tr=q.trail,f=q.fade??1;if(!tr.length)continue;lc.strokeStyle=rgb(colOf(q));
-  let px=SX(MX(tr[0][1]),wc),py=SY(MY(tr[0][0]),wc);
-  for(let i=1;i<=tr.length;i++){const x=i<tr.length?SX(MX(tr[i][1]),wc):q.sx,y=i<tr.length?SY(MY(tr[i][0]),wc):q.sy;if(Math.abs(x-px)<cols){lc.globalAlpha=(i/tr.length)*.45*f;lc.beginPath();lc.moveTo(px,py);lc.lineTo(x,y);lc.stroke()}px=x;py=y}}
- // planes
- for(const q of planes){if(!q.vis)continue;const f=q.fade??1,xi=Math.floor(q.sx),yi=Math.floor(q.sy);lc.fillStyle=rgb(colOf(q),1.1);lc.globalAlpha=f;lc.fillRect(xi,yi,1,1);
-  if(z>=3){const u=Math.sin(q.h*D2R),v=-Math.cos(q.h*D2R);lc.fillRect(Math.floor(q.sx+u*1.8),Math.floor(q.sy+v*1.8),1,1);lc.globalAlpha=f*.5;lc.fillRect(xi-1,yi,1,1);lc.fillRect(xi+1,yi,1,1);lc.fillRect(xi,yi-1,1,1);lc.fillRect(xi,yi+1,1,1)}
-  if(q===selP){lc.globalAlpha=.5+.5*Math.sin(t*4);[[-4,-4,1,1],[4,-4,-1,1],[-4,4,1,-1],[4,4,-1,-1]].forEach(([a,b,sa,sb])=>{lc.fillRect(xi+a,yi+b,1,1);lc.fillRect(xi+a+sa,yi+b,1,1);lc.fillRect(xi+a,yi+b+sb,1,1)})}}
- // tags
- if(+S.labels&&(z>=6||selP)){const boxes=[];const list=planes.filter(q=>q.vis&&(z>=6||q===selP));list.sort((a,b)=>(b===selP)-(a===selP)||(!!b.loc)-(!!a.loc)||((b.kind&&b.kind!=='ovr')-(a.kind&&a.kind!=='ovr')));
-  for(const q of list){const[l1,l2]=tagOf(q),w=Math.max(l1.length,l2.length)*4-1,h=11;let pos=null;
-   for(const[dx,dy]of [[3,-14],[3,4],[-w-3,-14],[-w-3,4]]){const bx=Math.round(q.sx+dx),by=Math.round(q.sy+dy);if(bx<1||by<1||bx+w>cols-1||by+h>rows-1)continue;
-    if(!boxes.some(b=>bx<b[0]+b[2]+2&&bx+w+2>b[0]&&by<b[1]+b[3]+2&&by+h+2>b[1])){pos=[bx,by];break}}
-   if(!pos)continue;boxes.push([pos[0],pos[1],w,h]);const f=(q.fade??1)*(q.live?(q.kind==='ovr'&&q!==selP?.55:1):(!q.pat&&!q.dp&&q!==selP?.55:1));
-   lc.globalAlpha=1;lc.clearRect(pos[0]-1,pos[1]-1,w+2,h+2);
-   lc.globalAlpha=f*.35;lc.strokeStyle=rgb(colOf(q));lc.beginPath();lc.moveTo(q.sx,q.sy);lc.lineTo(pos[0]+(pos[0]>q.sx?-1:w+1),pos[1]+(pos[1]<q.sy?h+1:-1));lc.stroke();
-   lc.globalAlpha=f;lc.fillStyle=rgb(colOf(q),1.15);txt(lc,l1,pos[0],pos[1]);lc.globalAlpha=f*.8;txt(lc,l2,pos[0],pos[1]+6)}}
- // composite into dots
- const d=cD.getContext('2d');d.globalCompositeOperation='source-over';d.imageSmoothingEnabled=false;d.clearRect(0,0,cD.width,cD.height);
- d.drawImage(low,0,0,cols*cd,rows*cd);d.globalCompositeOperation='destination-in';d.fillStyle=pat;d.fillRect(0,0,cD.width,cD.height);d.globalCompositeOperation='source-over';
- const g=cG.getContext('2d');g.clearRect(0,0,cG.width,cG.height);g.drawImage(cD,0,0,cG.width,cG.height);
+ for(const q of set){q.sx=SX(MX(q.lon));q.sy=SY(MY(q.lat));q.vis=q.sx>-8&&q.sy>-8&&q.sx<cols+8&&q.sy<rows+8;if(q.vis&&q.sx>=0&&q.sy>=0&&q.sx<cols&&q.sy<rows)inView++}
+ let t1=performance.now();drawAirportFx(P,t,now);
+ drawRoutes(set,P,t);mark('routes',t1);t1=performance.now();
+ drawTrails(set,P);mark('trails',t1);t1=performance.now();
+ for(const q of set){if(!q.vis)continue;const a=alphaOf(q);if(a<=0.01)continue;drawPlane(hc,q,rgb(P[colKey(q)]),a,t)}mark('planes',t1);t1=performance.now();
+ if(selP&&selP.vis){const L=cam.z<6.3?4:(cam.z<8?5:cam.z<10?6:7)/2+3.5;drawBrackets(hc,selP,rgb(P.sel),t,L)}
+ drawLabels(set,P);mark('labels',t1);t1=performance.now();
+ hc.globalAlpha=1;lc.globalAlpha=1;lc.drawImage(hi,0,0);
+ const Wc=cols*cd,Hc=rows*cd;
+ dctx.globalAlpha=1;dctx.globalCompositeOperation='source-over';dctx.imageSmoothingEnabled=false;dctx.clearRect(0,0,cD.width,cD.height);dctx.drawImage(low,0,0,Wc,Hc);
+ dctx.globalCompositeOperation='destination-in';dctx.fillStyle=pat;dctx.fillRect(0,0,cD.width,cD.height);
+ // bloom: the bright layer (plus a faint copy of the map) blurred by downsampling, added on top
+ if(S.glow>0){ec.globalAlpha=1;ec.clearRect(0,0,cols,rows);ec.globalAlpha=.06;ec.drawImage(low,0,0);ec.globalAlpha=1;ec.drawImage(hi,0,0);
+  b1c.imageSmoothingEnabled=b2c.imageSmoothingEnabled=true;b1c.clearRect(0,0,b1.width,b1.height);b1c.drawImage(emit,0,0,b1.width,b1.height);b2c.clearRect(0,0,b2.width,b2.height);b2c.drawImage(b1,0,0,b2.width,b2.height);
+  b1c.globalCompositeOperation='lighter';b1c.globalAlpha=.9;b1c.drawImage(b2,0,0,b1.width,b1.height);b1c.globalAlpha=1;b1c.globalCompositeOperation='source-over';
+  dctx.globalCompositeOperation='lighter';dctx.imageSmoothingEnabled=true;dctx.globalAlpha=Math.min(1,S.glow*.42);dctx.drawImage(b1,0,0,Wc,Hc)}
+ dctx.globalAlpha=1;dctx.globalCompositeOperation='source-over';
+ mark('compose',t1);mark('total',T0);if(PR)PR.n=(PR.n||0)+1;
 }
+/* ================= camera ================= */
+let fly=null,vel=null,zoomT=null,zoomAnchor=[0,0];
+function clampCam(){
+ if(!rows)return;cam.z=clamp(cam.z,zMin(),zMax);
+ const vh=rows/WC(),y0=MY(82),y1=MY(-64);
+ cam.y=vh>=y1-y0?(y0+y1)/2:clamp(cam.y,y0+vh/2,y1-vh/2);
+ cam.x=((cam.x%1)+1)%1;
+}
+function zoomAt(px,py,nz){nz=clamp(nz,zMin(),zMax);const w0=256*2**cam.z,w1=256*2**nz;const wx=cam.x+(px-W/2)/w0,wy=cam.y+(py-H/2)/w0;cam.z=nz;cam.x=wx-(px-W/2)/w1;cam.y=wy-(py-H/2)/w1;clampCam()}
+// smooth zoom-and-pan along the optimal path (van Wijk & Nuij), as in d3.interpolateZoom
+function zoomPath(p0,p1){const rho=Math.SQRT2,r2=2,r4=4;const[ux0,uy0,w0]=p0,[ux1,uy1,w1]=p1,dx=ux1-ux0,dy=uy1-uy0,d2=dx*dx+dy*dy;let S,f;
+ if(d2<1e-12){S=Math.log(w1/w0)/rho;f=t=>[ux0+t*dx,uy0+t*dy,w0*Math.exp(rho*t*S)]}
+ else{const d1=Math.sqrt(d2),b0=(w1*w1-w0*w0+r4*d2)/(2*w0*r2*d1),b1=(w1*w1-w0*w0-r4*d2)/(2*w1*r2*d1),r0=Math.log(Math.sqrt(b0*b0+1)-b0),r1=Math.log(Math.sqrt(b1*b1+1)-b1);S=(r1-r0)/rho;
+  f=t=>{const s=t*S,u=w0/(r2*d1)*(Math.cosh(r0)*Math.tanh(rho*s+r0)-Math.sinh(r0));return[ux0+u*dx,uy0+u*dy,w0*Math.cosh(r0)/Math.cosh(rho*s+r0)]}}
+ f.duration=Math.abs(S)*1000;return f}
+function flyTo(lat,lon,z,o={}){
+ vel=null;zoomT=null;const tz=clamp(z,zMin(),zMax),tx=MX(lon),ty=MY(lat);let dx=tx-cam.x;dx-=Math.round(dx);
+ if(!motion()){cam.x=tx;cam.y=ty;cam.z=tz;clampCam();fly=null;return}
+ const w0=W/(256*2**cam.z),w1=W/(256*2**tz),f=zoomPath([cam.x,cam.y,w0],[cam.x+dx,ty,w1]);
+ fly={f,t0:performance.now(),dur:clamp(f.duration*(o.slow?1.8:1.05),o.slow?2500:800,o.slow?11000:5000)}}
+function stepFly(now){if(!fly)return;const e=Math.min(1,(now-fly.t0)/fly.dur),k=e<.5?4*e*e*e:1-(-2*e+2)**3/2,p=fly.f(k);
+ cam.x=((p[0]%1)+1)%1;cam.y=p[1];cam.z=Math.log2(W/(256*p[2]));if(e>=1)fly=null}
+function stepCam(dt){
+ if(vel){cam.x-=vel[0]*dt;cam.y-=vel[1]*dt;const k=Math.exp(-dt*4.5);vel[0]*=k;vel[1]*=k;if(Math.hypot(vel[0],vel[1])*256*2**cam.z<8)vel=null}
+ if(zoomT!==null){const nz=cam.z+(zoomT-cam.z)*(1-Math.exp(-dt*14));zoomAt(zoomAnchor[0],zoomAnchor[1],nz);if(Math.abs(zoomT-cam.z)<.003)zoomT=null}
+}
+function zoomBy(dz,px=W/2,py=H/2){fly=null;vel=null;zoomT=clamp((zoomT??cam.z)+dz,zMin(),zMax);zoomAnchor=[px,py]}
 
-/* camera */
-let fly=null;
-function zoomAt(px,py,nz){nz=Math.max(zMin(),Math.min(14,nz));const w0=256*2**cam.z,w1=256*2**nz;const wx=cam.x+(px-W/2)/w0,wy=cam.y+(py-H/2)/w0;cam.z=nz;cam.x=wx-(px-W/2)/w1;cam.y=Math.max(0,Math.min(1,wy-(py-H/2)/w1));cam.x=((cam.x%1)+1)%1}
-function flyTo(lat,lon,z){const to={x:MX(lon),y:MY(lat),z:Math.max(zMin(),z)};let dx=to.x-cam.x;dx-=Math.round(dx);const dist=Math.hypot(dx,to.y-cam.y);
- fly={x0:cam.x,y0:cam.y,z0:cam.z,dx,dy:to.y-cam.y,z1:to.z,bump:Math.max(0,Math.min(8,Math.log2(dist*256*2**Math.min(cam.z,to.z)/W+1))-1),t0:performance.now(),dur:Math.min(4200,1400+dist*6000)}}
-function stepFly(now){if(!fly)return;let e=Math.min(1,(now-fly.t0)/fly.dur);const k=e<.5?4*e*e*e:1-(-2*e+2)**3/2;
- cam.x=(((fly.x0+fly.dx*k)%1)+1)%1;cam.y=fly.y0+fly.dy*k;cam.z=fly.z0+(fly.z1-fly.z0)*k-Math.sin(Math.PI*k)*fly.bump;if(e>=1)fly=null}
-
-/* input */
-const ptr=new Map();let moved=0,pinch=null;
-st.addEventListener('pointerdown',e=>{st.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;fly=null;if(ptr.size===2){const[a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:cam.z}}st.classList.add('drag')});
-st.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const pr=ptr.get(e.pointerId),dx=e.clientX-pr[0],dy=e.clientY-pr[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);
- if(ptr.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(moved>6){follow=false;const w=256*2**cam.z;cam.x=(((cam.x-dx/w)%1)+1)%1;cam.y=Math.max(0,Math.min(1,cam.y-dy/w))}}
- else if(ptr.size===2&&pinch){moved=99;const[a,b]=[...ptr.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;zoomAt(mx,my,pinch.z+Math.log2(d/pinch.d));const w=256*2**cam.z;cam.x=(((cam.x-dx/2/w)%1)+1)%1;cam.y=Math.max(0,Math.min(1,cam.y-dy/2/w))}});
-const up=e=>{if(!ptr.has(e.pointerId))return;ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(!ptr.size){st.classList.remove('drag');if(moved<=6)tap(e.clientX,e.clientY)}};
+/* ================= input ================= */
+const ptr=new Map();let moved=0,pinch=null,lastTap=0,lastInput=performance.now(),track=[];
+const touched=()=>{lastInput=performance.now();if(document.body.classList.contains('idle'))document.body.classList.remove('idle')};
+st.addEventListener('pointerdown',e=>{touched();st.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;fly=null;vel=null;zoomT=null;track=[[performance.now(),e.clientX,e.clientY]];
+ if(ptr.size===2){const[a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:cam.z}}st.classList.add('drag')});
+st.addEventListener('pointermove',e=>{
+ if(!ptr.has(e.pointerId)){if(e.pointerType==='mouse'){touched();hoverAt(e.clientX,e.clientY)}return}
+ touched();const pr=ptr.get(e.pointerId),dx=e.clientX-pr[0],dy=e.clientY-pr[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptr.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(moved>6){if(follow)setFollow(false);const w=256*2**cam.z;cam.x-=dx/w;cam.y-=dy/w;clampCam();track.push([performance.now(),e.clientX,e.clientY]);if(track.length>6)track.shift()}}
+ else if(ptr.size===2&&pinch){moved=99;const[a,b]=[...ptr.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoomAt((a[0]+b[0])/2,(a[1]+b[1])/2,pinch.z+Math.log2(d/pinch.d));const w=256*2**cam.z;cam.x-=dx/2/w;cam.y-=dy/2/w;clampCam()}});
+const up=e=>{if(!ptr.has(e.pointerId))return;ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;
+ if(!ptr.size){st.classList.remove('drag');
+  if(moved<=6){const now=performance.now();if(now-lastTap<300){zoomBy(1,e.clientX,e.clientY);lastTap=0}else{lastTap=now;tap(e.clientX,e.clientY)}}
+  else if(moved<99&&track.length>1&&motion()){const a=track[0],b=track[track.length-1],dt=(b[0]-a[0])/1000;if(dt>0&&performance.now()-b[0]<80){const w=256*2**cam.z;vel=[(b[1]-a[1])/dt/w,(b[2]-a[2])/dt/w]}}}};
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId);pinch=null;st.classList.remove('drag')});
-st.addEventListener('wheel',e=>{e.preventDefault();fly=null;zoomAt(e.clientX,e.clientY,cam.z-e.deltaY*(e.ctrlKey?.01:.0025))},{passive:false});
-$('zi').onclick=()=>{fly=null;zoomAt(W/2,H/2,Math.round(cam.z+1))};
-$('zo').onclick=()=>{fly=null;zoomAt(W/2,H/2,Math.round(cam.z-1))};
-$('zw').onclick=()=>{follow=false;flyTo(ILAT(cam.y)*.3+15,cam.x*360-180,zMin())};
+st.addEventListener('wheel',e=>{e.preventDefault();touched();const d=e.deltaMode===1?e.deltaY*33:e.deltaY;zoomBy(-d*(e.ctrlKey?.01:.0022),e.clientX,e.clientY)},{passive:false});
+function pickPlane(px,py,rad){const set=VIEW(),cx=px/cellCss,cy=py/cellCss,lim=rad/cellCss;let best=null,bd=lim;for(const q of set){if(!q.vis||alphaOf(q)<.2)continue;const d=Math.hypot(q.sx-cx,q.sy-cy);if(d<bd){bd=d;best=q}}return best}
+function pickAirport(px,py,rad){const cx=px/cellCss,cy=py/cellCss;let ba=null,da=rad/cellCss;for(const A of aptVis){const d=Math.hypot(SX(A.x)-cx,SY(A.y)-cy);if(d<da){da=d;ba=A}}return ba}
+let hoverRaf=0;
+function hoverAt(x,y){if(hoverRaf)return;hoverRaf=requestAnimationFrame(()=>{hoverRaf=0;const q=pickPlane(x,y,14);hoverP=q;st.classList.toggle('hover',!!q||!!pickAirport(x,y,10))})}
+st.addEventListener('pointerleave',()=>{hoverP=null;st.classList.remove('hover')});
 function tap(px,py){
- const planes=VIEW();
- $('panel').hidden=true;$('gear').setAttribute('aria-expanded','false');
- const cx=px/cellCss,cy=py/cellCss,lim=26/cellCss;let best=null,bd=lim;
- for(const q of planes){if(!q.vis)continue;const d=Math.hypot(q.sx-cx,q.sy-cy);if(d<bd){bd=d;best=q}}
- if(best){selP=best;selA=null;follow=false}
- else{let ba=null,da=18/cellCss;for(const[A,x,y]of aptHits){const d=Math.hypot(x-cx,y-cy);if(d<da){da=d;ba=A}}selA=ba;selP=null;follow=false}
+ closePanel();
+ const q=pickPlane(px,py,22);
+ if(q){if(q!==selP)setFollow(false);selP=q;selA=null}
+ else{selA=pickAirport(px,py,16);if(selA)S.last=selA.i;selP=null;setFollow(false)}
  card();
 }
+$('zi').onclick=()=>zoomBy(1);
+$('zo').onclick=()=>zoomBy(-1);
+$('zw').onclick=()=>worldView();
+$('zh').onclick=()=>tourNext(true);
+function worldView(){setFollow(false);flyTo(28,cam.z<zMin()+.5?-30:ILAT(cam.y)*.2+cam.x*360-180,zMin())}
 
-/* cards */
+/* ================= aircraft and airport card ================= */
 const cardEl=$('card');
+function setFollow(on){follow=!!on&&!!selP;if(follow&&cam.z<7.5)flyTo(selP.lat,selP.lon,8.5);followUI();
+ const b=cardEl.querySelector('[data-a=follow]');if(b){b.classList.toggle('on',follow);b.textContent=follow?'Following':'Follow'}}
+function followUI(){const el=$('follow');el.classList.toggle('on',follow&&!!selP);if(follow&&selP)$('followT').textContent='FOLLOWING '+selP.cs}
+$('unfollow').onclick=()=>setFollow(false);
+function deselect(){selP=null;follow=false;followUI();card()}
+const fmtAgo=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':Math.round(s/3600)+' h';
+const typeLine=q=>{const n=typeName(q.type);return n?`${n} (${q.type})`:q.type};
+const valsHTML=`<dl><div><dt>ALTITUDE</dt><dd id="cA"></dd></div><div><dt>SPEED</dt><dd id="cS"></dd></div><div><dt>TRACK</dt><dd id="cH"></dd></div><div><dt>V/S</dt><dd id="cV"></dd></div></dl>`;
 function card(){
- if(selP&&selP.live){const q=selP;cardEl.classList.add('on');const ago=Math.max(0,Math.round(Date.now()/1000-q.base.ts));
-  cardEl.innerHTML=`<div class="k1 big">${esc(q.cs)}</div><div class="k2">${esc([q.aln,q.type,q.reg].filter(Boolean).join(' · '))}</div><div class="k2">Live position · seen ${ago<90?ago+' s':Math.round(ago/60)+' min'} ago</div><dl><div><dt>Altitude</dt><dd id="cA"></dd></div><div><dt>Speed</dt><dd id="cS"></dd></div><div><dt>Heading</dt><dd id="cH"></dd></div></dl><div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button><button class="btn" data-a="close">Close</button></div>`;live()}
- else if(selP){const q=selP;cardEl.classList.add('on');
-  cardEl.innerHTML=`<div class="k1 big">${esc(q.cs)}</div><div class="k2">${esc(q.aln)} · ${esc(q.type)}</div><div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div><dl><div><dt>Altitude</dt><dd id="cA"></dd></div><div><dt>Speed</dt><dd id="cS"></dd></div><div><dt>Heading</dt><dd id="cH"></dd></div></dl><div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button><button class="btn" data-a="close">Close</button></div>`;live()}
- else if(selA){const A=selA,pn=isPin(A);cardEl.classList.add('on');
-  cardEl.innerHTML=`<div class="k1 big">${esc(A.i)}</div><div class="k2">${esc(A.n)}</div><div class="k2">${esc([A.c,A.k].filter(Boolean).join(', '))}</div><div class="k2">${A.rw.length?'Runways '+esc(A.rw.map(r=>r[0]+'/'+r[3]).join(' · ')):''}</div><div class="acts"><button class="btn${pn?' on':''}" data-a="pin">${pn?'Pinned':'Pin airport'}</button><button class="btn" data-a="go">Zoom in</button><button class="btn" data-a="close">Close</button></div>`}
- else cardEl.classList.remove('on');
+ const P=pal();
+ if(selP&&selP.live){const q=selP;
+  cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(q.cs)}<span class="tag" id="cT">LIVE</span>${q.emer?`<span class="tag warn">EMERGENCY ${esc(q.emer.toUpperCase())}</span>`:''}</div>
+  <div class="k2">${esc([q.aln,typeLine(q),q.reg&&q.reg!==q.cs?q.reg:''].filter(Boolean).join(' · ')||'Aircraft '+q.id.toUpperCase())}</div>
+  ${q.o&&q.d?`<div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div><div class="fine">Route from the adsb.lol route database; it may be wrong.</div>`:''}
+  ${valsHTML}<div class="fine" id="cF"></div>
+  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button></div>`}
+ else if(selP){const q=selP;
+  cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(q.cs)}<span class="tag">SIMULATED</span></div>
+  <div class="k2">${esc([q.aln,typeLine(q)].filter(Boolean).join(' · '))}</div>
+  <div class="k3 big">${esc(q.o.i)} → ${esc(q.d.i)}</div><div class="k2">${esc(q.o.c||q.o.n)} → ${esc(q.d.c||q.d.n)}</div>
+  <div class="prog"><i id="cP"></i></div>${valsHTML}<div class="fine" id="cF"></div>
+  <div class="acts"><button class="btn${follow?' on':''}" data-a="follow">${follow?'Following':'Follow'}</button></div>`}
+ else if(selA){const A=selA,pn=isPin(A);
+  cardEl.innerHTML=`<button class="x" data-a="close" aria-label="Close">×</button><div class="k1 big">${esc(A.i)}${pn?'<span class="tag">PINNED</span>':''}</div><div class="k2">${esc(A.n)}</div><div class="k2">${esc([A.c,A.k].filter(Boolean).join(', '))}</div>
+  ${A.rw.length?`<div class="fine">Runways ${esc(A.rw.map(r=>r[0]+'/'+r[3]).join(' · '))}</div>`:''}<div class="fine" id="cAct"></div>
+  <div class="acts"><button class="btn${pn?' on':''}" data-a="pin">${pn?'Pinned':'Pin airport'}</button><button class="btn" data-a="go">Zoom in</button></div>`}
+ else{cardEl.classList.remove('on');cardEl.innerHTML='';return}
+ cardEl.classList.add('on');liveCard();
 }
-function live(){if(!selP||!$('cA'))return;const q=selP;$('cA').textContent=q.alt<50?'Ground':(Math.round(q.alt/10)*10).toLocaleString()+' ft'+(q.va<-3?' ↓':q.va>3?' ↑':'');$('cS').textContent=Math.round(q.spd)+' kt';$('cH').textContent=String(Math.round(q.h)%360).padStart(3,'0')+'°'}
+function liveCard(){
+ if(selA&&$('cAct')){$('cAct').textContent=activityText(selA);return}
+ if(!selP||!$('cA'))return;const q=selP,b=q.live?q.base:null;
+ const alt=b?b.alt:q.alt,gnd=q.vs==='gnd',va=b?b.rate:q.va*60;
+ $('cA').textContent=gnd?'Ground':(Math.round(alt/25)*25).toLocaleString()+' ft';
+ $('cS').textContent=Math.round(b?b.gs:q.spd)+' kt';
+ $('cH').textContent=String(Math.round(b?b.trk:q.h)%360).padStart(3,'0')+'°';
+ $('cV').textContent=gnd||Math.abs(va)<100?'level':(va>0?'↑ ':'↓ ')+(Math.round(Math.abs(va)/50)*50).toLocaleString();
+ if(q.live){const age=q.age;$('cT').textContent=q.stale?'NOT UPDATED':age>90?'DELAYED':'LIVE';
+  $('cF').textContent=q.stale?`Last report ${fmtAgo(age)} ago. No longer updated; position not extrapolated further.`:`Reported ${fmtAgo(age)} ago${age>3?' · position estimated from last report':''}. Values shown are as reported.`}
+ else{const tot=gd([q.o.lat,q.o.lon],[q.d.lat,q.d.lon]),rem=Math.min(tot,gd([q.lat,q.lon],[q.d.lat,q.d.lon]));const pi=$('cP');if(pi)pi.style.width=(100*(1-rem/tot)).toFixed(1)+'%';
+  $('cF').textContent=`${q.ph==='hold'?'Holding short · ':q.ph==='roll'?'Take-off roll · ':q.ph==='out'?'Landed · ':''}${Math.round(rem).toLocaleString()} nm to go. Simulated flight, not real traffic.`}
+}
+function activityText(A){
+ if(useLive()){let n=0,arr=0,dep=0;for(const q of livePl){if(Math.abs(q.lat-A.lat)>1)continue;if(gd([q.lat,q.lon],[A.lat,A.lon])<40){n++;if(q.vs==='dsc')arr++;else if(q.vs==='clb')dep++}}
+  return!inCover(A)?'Outside the live coverage area: few or no aircraft will appear here.':`Live: ${n} aircraft within 40 nm · ${arr} descending · ${dep} climbing`}
+ if(!isPin(A)||!A.cfg)return feedState()==='sim'||feedState()==='offline'?'Pin this airport to simulate arrivals and departures.':'';
+ let a=0,d=0;for(const p of planes)if(p.loc===A.i){if(p.pat)a++;else d++}
+ return`Simulated: ${a} arriving · ${d} departing · landing ${A.cfg.arr.name} · departing ${A.cfg.dep.name}`}
 cardEl.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
- if(a==='close'){selP=null;selA=null;follow=false}
- if(a==='follow'){follow=!follow;if(follow&&cam.z<8)flyTo(selP.lat,selP.lon,9)}
- if(a==='pin')pin(selA.i,!isPin(selA));
- if(a==='go'){flyTo(selA.lat,selA.lon,Math.max(cam.z,10))}
+ if(a==='close'){selP=null;selA=null;setFollow(false)}
+ if(a==='follow'){setFollow(!follow);return}
+ if(a==='pin'){pin(selA.i,!isPin(selA));return}
+ if(a==='go'){flyTo(selA.lat,selA.lon,Math.max(cam.z,9.5))}
  card()});
 
-/* panel */
+/* ================= panel ================= */
 const panel=$('panel');
-$('gear').onclick=()=>{panel.hidden=!panel.hidden;$('gear').setAttribute('aria-expanded',String(!panel.hidden))};
-function pinsUI(){$('pins').innerHTML=S.pins.length?S.pins.map(c=>`<span class="chip"><button data-go="${esc(c)}">${esc(c)}</button><button data-un="${esc(c)}" aria-label="Unpin ${esc(c)}">×</button></span>`).join(''):'<span class="lab">None yet</span>';resUI()}
-function resUI(){const q=$('q').value.trim().toLowerCase();if(!q){$('res').innerHTML='';return}
- const hit=AP.filter(A=>A.i.toLowerCase()===q).concat(AP.filter(A=>A.i.toLowerCase()!==q&&((A.c||'').toLowerCase().includes(q)||A.n.toLowerCase().includes(q))).sort((a,b)=>b.L-a.L)).slice(0,6);
- $('res').innerHTML=hit.map(A=>`<div class="r"><button class="go" data-go="${esc(A.i)}">${esc(A.i)} · ${esc(A.c||'')}<small>${esc(A.n)}</small></button><button class="btn pn${isPin(A)?' on':''}" data-pin="${esc(A.i)}">${isPin(A)?'Pinned':'Pin'}</button></div>`).join('')||'<span class="lab">No airports found</span>'}
+function openPanel(tab){panel.hidden=false;$('gear').setAttribute('aria-expanded','true');if(tab)showTab(tab);feedInfo()}
+function closePanel(){panel.hidden=true;$('gear').setAttribute('aria-expanded','false')}
+$('gear').onclick=()=>panel.hidden?openPanel():closePanel();
+function showTab(t){panel.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));panel.querySelectorAll('[data-pane]').forEach(p=>p.classList.toggle('on',p.dataset.pane===t))}
+panel.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
+function pinsUI(){
+ $('pinN').textContent=S.pins.length?S.pins.length:'';
+ $('pins').innerHTML=S.pins.length?S.pins.map(c=>{const A=BY[c];return`<div class="pin"><button class="go" data-go="${esc(c)}">${esc(c)}<small>${esc(A?[A.c,A.k].filter(Boolean).join(', ')+' · '+A.n:'')}</small></button><button data-un="${esc(c)}" aria-label="Unpin ${esc(c)}" title="Unpin">×</button></div>`}).join(''):'<span class="lab">None yet. Pinned airports get simulated arrivals and departures, ticker announcements and the airport tour.</span>';
+ resUI()}
+let resHL=0,resList=[];
+function resUI(){const q=$('q').value.trim().toLowerCase();if(!q){$('res').innerHTML='';resList=[];return}
+ const score=A=>{const i=A.i.toLowerCase(),c=(A.c||'').toLowerCase(),n=A.n.toLowerCase();return i===q?0:i.startsWith(q)?1:c.startsWith(q)?2:c.includes(q)?3:n.includes(q)?4:(A.k||'').toLowerCase()===q?5:9};
+ resList=AP.map(A=>[score(A),A]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]||b[1].L-a[1].L||a[1].i.localeCompare(b[1].i)).slice(0,7).map(x=>x[1]);resHL=0;
+ $('res').innerHTML=resList.map((A,i)=>`<div class="r"><button class="go${i===resHL?' hl':''}" data-go="${esc(A.i)}"><b>${esc(A.i)}</b>${esc([A.c,A.k].filter(Boolean).join(', '))}<small>${esc(A.n)}${A.L?'':' · smaller airport'}</small></button><button class="btn pn${isPin(A)?' on':''}" data-pin="${esc(A.i)}">${isPin(A)?'Pinned':'Pin'}</button></div>`).join('')||'<span class="lab">No airports found</span>'}
 $('q').addEventListener('input',resUI);
+$('q').addEventListener('keydown',e=>{if(!resList.length)return;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();resHL=(resHL+(e.key==='ArrowDown'?1:-1)+resList.length)%resList.length;$('res').querySelectorAll('.go').forEach((b,i)=>b.classList.toggle('hl',i===resHL))}
+ if(e.key==='Enter'){e.preventDefault();goAirport(resList[resHL])}});
+function goAirport(A){if(!A)return;selA=A;selP=null;setFollow(false);S.last=A.i;flyTo(A.lat,A.lon,9);card();if(innerWidth<700)closePanel()}
 panel.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
- if(t.dataset.go){const A=BY[t.dataset.go];selA=A;selP=null;follow=false;flyTo(A.lat,A.lon,10);card()}
+ if(t.dataset.go)goAirport(BY[t.dataset.go]);
  if(t.dataset.un)pin(t.dataset.un,false);
- if(t.dataset.pin){const A=BY[t.dataset.pin];pin(A.i,!isPin(A));if(isPin(A))flyTo(A.lat,A.lon,10)}
- if(t.dataset.k){const k=t.dataset.k;S[k]=typeof DEF[k]==='number'?Number(t.dataset.v):t.dataset.v;save();mark();if(k==='pal'||k==='dot')layout()}
- if(t.id==='fs'){try{const d=document.documentElement;const r=document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen||d.webkitRequestFullscreen)?.call(d);r&&r.catch&&r.catch(()=>{})}catch(err){}}
+ if(t.dataset.pin){const A=BY[t.dataset.pin];const on=!isPin(A);pin(A.i,on);if(on)goAirport(A)}
+ if(t.dataset.k)setOpt(t.dataset.k,t.dataset.v);
+ if(t.id==='fs')toggleFS();
+ if(t.id==='keysB')showHelp(true);
 });
-const OPTS=[['mode','Traffic source',[['live','Live'],['sim','Simulated']]],['pal','Colour',Object.keys(PAL).map(k=>[k,PAL[k].name])],['dot','Dot size',[[2,'Fine'],[2.5,'Medium'],[3.5,'Large']]],['traffic','Traffic',[['calm','Calm'],['busy','Busy']]],['pace','Pace',[[1,'Real time'],[2,'2×'],[5,'5×']]],['labels','Tags',[[1,'On'],[0,'Off']]],['routes','Routes',[[1,'On'],[0,'Off']]],['tour','Tour pinned airports',[[0,'Off'],[1,'On']]]];
-$('opts').innerHTML=OPTS.map(([k,l,o])=>`<div style="margin-bottom:10px"><div class="lab">${l}</div><div class="seg">${o.map(([v,t])=>`<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('');
-const mark=()=>panel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k])===b.dataset.v));
-addEventListener('pointerdown',()=>{try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}},{once:true});
+const OPTS={
+ optsD:[['dot','LED size',[[1.5,'Ultra fine'],[2,'Fine'],[2.5,'Medium'],[3.5,'Large']]],['detail','Map detail',[[0,'Low'],[1,'Standard'],[2,'High']]],['labels','Aircraft tags',[[0,'Selected'],[1,'Auto'],[2,'All']]],['routes','Routes',[[0,'Selected'],[1,'Airports'],[2,'All']]],['trail','Trails',[[0,'Off'],[1,'Short'],[2,'Medium'],[3,'Long']]],['anim','Animation',[[1,'Full'],[0,'Minimal']]],['crt','CRT texture',[[0,'Off'],[1,'On']]]],
+ optsT1:[['mode','Traffic source',[['live','Live'],['sim','Simulated']]]],
+ optsT2:[['traffic','Simulated traffic density',[['quiet','Quiet'],['calm','Calm'],['busy','Busy']]],['pace','Simulation speed',[[1,'Real time'],[2,'2×'],[5,'5×']]]],
+ optsA:[['ambient','Ambient mode',[[0,'Off'],[1,'On']]],['tour','Tour pinned airports',[[0,'Off'],[1,'On']]],['tourMin','Tour: stay at each airport',[[3,'3 min'],[6,'6 min'],[12,'12 min']]],['autohide','Hide controls when idle',[[1,'On'],[0,'Off']]],['clock','Clock',[['24','24 h'],['12','12 h'],['utc','UTC']]]]};
+function buildOpts(){
+ for(const id in OPTS)$(id).innerHTML=OPTS[id].map(([k,l,o])=>`<div style="margin-bottom:10px"><div class="lab">${l}</div><div class="seg">${o.map(([v,t])=>`<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('');
+ $('themes').innerHTML=Object.entries(PAL).map(([k,p])=>`<button data-k="pal" data-v="${k}"><span><i style="background:${rgb(p.arr)}"></i><i style="background:${rgb(p.dep)}"></i><i style="background:${rgb(p.coast)}"></i></span>${p.name}</button>`).join('');
+ const br=$('br'),gl=$('gl');br.value=S.bright;gl.value=S.glow;
+ br.oninput=()=>{S.bright=+br.value;applyLook();mark();save()};gl.oninput=()=>{S.glow=+gl.value;applyLook();mark();save()};
+}
+function mark(){panel.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(String(S[b.dataset.k])===b.dataset.v)));
+ $('brO').textContent=Math.round(S.bright*100)+'%';$('glO').textContent=Math.round(S.glow*100)+'%'}
+function setOpt(k,v){
+ S[k]=typeof DEF[k]==='number'?Number(v):v;save();mark();
+ if(k==='pal'||k==='dot'){layout();tkLayout()}
+ if(k==='detail'||k==='labels'||k==='routes')mapAt=null;
+ if(k==='crt')applyLook();
+ if(k==='ambient')setAmbient(+v===1);
+ if(k==='tour'){tourT=performance.now()}
+ if(k==='mode'){FEED.t0=performance.now();FEED.next=0;if(v==='live')pullLive();hud()}
+ if(k==='clock')hud();
+ if(k==='anim')hud();
+ feedInfo();
+}
+function feedInfo(){if(panel.hidden)return;const s=feedState(),el=$('feedInfo');
+ const next=Math.max(0,Math.round((FEED.next-performance.now())/1000));
+ if(s==='sim'){el.innerHTML='<b>Simulated traffic.</b> Every flight on the map is generated in your browser; none of it is real. Pinned airports get arrivals and departures.';return}
+ if(s==='loading'){el.innerHTML='<b>Connecting</b> to the live feed…';return}
+ const age=feedAge();
+ if(s==='offline')el.innerHTML=`<b>Live data unavailable</b>${FEED.now?` — the newest snapshot is ${fmtAgo(age)} old`:''}${FEED.lastErr?` (last error: ${esc(FEED.lastErr)})`:''}. Showing <b>simulated traffic</b> until live data returns. Next check in ${next} s.`;
+ else el.innerHTML=`<b>${s==='live'?'Live':'Delayed'}</b> · snapshot ${fmtAgo(age)} old · ${FEED.count.toLocaleString()} aircraft${FEED.err?` · last check failed`:''} · next check in ${next} s.<br>Between snapshots, aircraft move along their reported track and speed (at most 2.5 min below 10,000 ft, 8 min above); older positions fade out. Coverage: ${COVER?COVER.pts.length+' areas of '+COVER.r+' nm':'selected regions'}.`}
 
-/* ticker */
-const tick=$('tick'),CH='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;let busy=false;
-function flap(s){busy=true;const n=Math.max(8,Math.floor((tick.clientWidth-20)/17));s=s.toUpperCase().slice(0,n).padEnd(n,' ');
- tick.innerHTML=Array.from({length:n},()=>'<span>&nbsp;</span>').join('');const sp=[...tick.children];let f=0;
- const iv=setInterval(()=>{f++;let done=true;sp.forEach((e,i)=>{const ch=s[i];if(ch!==' '&&!rm&&f<3+i*.7){e.textContent=CH[Math.random()*36|0];done=false}else e.textContent=ch===' '?' ':ch});if(done){clearInterval(iv);busy=false}},45)}
-setInterval(()=>{if(!busy&&queue.length)flap(queue.shift())},3800);
+/* ================= split-flap ticker ================= */
+const TK={el:$('tick'),cv:$('tickC'),n:0,cells:[],cw:20,ch:36,gap:2,x0:6,d:1,dirty:true,queue:[],hold:0,lastMsg:-1e9,recent:new Map(),idleI:-1};
+TK.cx=TK.cv.getContext('2d');
+const FLAPS=' .-/:>+ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const FD=62;   // ms per flap
+function tkLayout(){
+ const r=TK.el.getBoundingClientRect();if(!r.width)return;const d=Math.min(2,devicePixelRatio||1);
+ TK.cv.width=Math.round(r.width*d);TK.cv.height=Math.round(r.height*d);TK.d=d;
+ TK.ch=Math.round(r.height-12);TK.cw=Math.round(TK.ch*.62);TK.gap=Math.max(2,Math.round(TK.ch*.06));
+ const n=Math.max(8,Math.floor((r.width-12+TK.gap)/(TK.cw+TK.gap)));
+ TK.cells=Array.from({length:n},(_,i)=>TK.cells[i]||{cur:' ',path:[],t0:0});TK.n=n;
+ TK.x0=Math.round((r.width-(n*(TK.cw+TK.gap)-TK.gap))/2);TK.y0=Math.round((r.height-TK.ch)/2);TK.dirty=true;
+ if(TK.text)tkSet(TK.text,true)}
+function tkSet(msg,instant){
+ TK.text=msg;const s=msg.toUpperCase().replace(/[^A-Z0-9 .\-\/:>+]/g,' ').replace(/\s+$/,'');const n=TK.n;
+ const t=s.length>n?s.slice(0,n):s.padEnd(n,' ');const now=performance.now(),anim=motion()&&!instant;
+ TK.cells.forEach((c,i)=>{const tg=t[i];if(c.path.length)c.cur=c.path[c.path.length-1];c.path=[];if(c.cur===tg)return;
+  if(!anim){c.cur=tg;return}
+  let a=Math.max(0,FLAPS.indexOf(c.cur)),b=Math.max(0,FLAPS.indexOf(tg));let steps=(b-a+FLAPS.length)%FLAPS.length;const mx=6+hash(tg+i+msg.length)%6;
+  if(steps>mx){a=(b-mx+FLAPS.length)%FLAPS.length;steps=mx}
+  for(let k=1;k<=steps;k++)c.path.push(FLAPS[(a+k)%FLAPS.length]);c.t0=now+i*14+Math.random()*110});
+ TK.dirty=true;TK.el.setAttribute('aria-label',s.trim())}
+function tkHalf(ctx,ch,x,y,w,h,top,scale,shade,P){
+ const hh=h/2,y0=top?y:y+hh;ctx.save();ctx.beginPath();ctx.rect(x,y0,w,hh);ctx.clip();
+ if(scale!==1){ctx.translate(0,y+hh);ctx.scale(1,Math.max(.001,scale));ctx.translate(0,-(y+hh))}
+ const g=ctx.createLinearGradient(0,y0,0,y0+hh);if(top){g.addColorStop(0,'#1d1a15');g.addColorStop(1,'#13110d')}else{g.addColorStop(0,'#0f0d0a');g.addColorStop(1,'#171410')}
+ ctx.fillStyle=g;ctx.fillRect(x,y0,w,hh);
+ if(ch!==' '){ctx.fillStyle=rgb(P.txt);ctx.fillText(ch,x+w/2,y+hh+h*.035)}
+ if(shade>0){ctx.fillStyle=`rgba(0,0,0,${shade})`;ctx.fillRect(x,y0,w,hh)}
+ ctx.restore()}
+function tkDraw(now){
+ let anim=false;for(const c of TK.cells)if(c.path.length){anim=true;break}
+ if(!TK.dirty&&!anim)return;TK.dirty=false;
+ const ctx=TK.cx,P=pal(),d=TK.d,w=TK.cw,h=TK.ch;ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,TK.cv.width,TK.cv.height);
+ ctx.font=`600 ${Math.round(h*.8)}px "Barlow Condensed","Arial Narrow",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+ TK.cells.forEach((c,i)=>{const x=TK.x0+i*(w+TK.gap),y=TK.y0;let cur=c.cur,nx=null,f=0;
+  if(c.path.length){const k=Math.floor((now-c.t0)/FD);if(k>=0){if(k>=c.path.length){c.cur=c.path[c.path.length-1];c.path=[];cur=c.cur}else{cur=k?c.path[k-1]:c.cur;nx=c.path[k];f=((now-c.t0)%FD)/FD}}}
+  if(nx===null){tkHalf(ctx,cur,x,y,w,h,true,1,0,P);tkHalf(ctx,cur,x,y,w,h,false,1,0,P)}
+  else{tkHalf(ctx,nx,x,y,w,h,true,1,0,P);tkHalf(ctx,cur,x,y,w,h,false,1,.08,P);
+   if(f<.5)tkHalf(ctx,cur,x,y,w,h,true,1-2*f,f*.7,P);else tkHalf(ctx,nx,x,y,w,h,false,2*f-1,(1-f)*.7,P)}
+  ctx.fillStyle='rgba(0,0,0,.85)';ctx.fillRect(x,y+h/2-.5,w,1.2);   // hinge
+  ctx.fillStyle='rgba(255,255,255,.04)';ctx.fillRect(x,y+h/2+.8,w,.6);
+ });
+ if(anim)TK.dirty=true}
+// queue an event for the ticker. Duplicates (same key) are ignored for 15 minutes.
+function say(text,o={}){
+ const k=o.k||text,now=Date.now(),last=TK.recent.get(k);if(last&&now-last<9e5)return;TK.recent.set(k,now);if(TK.recent.size>5000)TK.recent.clear();
+ const pr=o.pr||0;if(+S.ambient&&pr<2)return;
+ if(o.ap&&!isPin(BY[o.ap]))return;
+ TK.queue.push({text,pr,t:now});TK.queue.sort((a,b)=>b.pr-a.pr||a.t-b.t);if(TK.queue.length>6)TK.queue.length=6}
+function tkTick(){
+ const now=performance.now();if(now<TK.hold)return;for(const c of TK.cells)if(c.path.length)return;
+ TK.queue=TK.queue.filter(e=>Date.now()-e.t<15e4);
+ const e=TK.queue.shift();
+ if(e){tkSet(e.text);TK.hold=now+(+S.ambient?9000:6500);TK.lastMsg=now;return}
+ if(now-TK.lastMsg>(+S.ambient?9e4:4.5e4)){const m=idleMsg();if(m){tkSet(m);TK.hold=now+9000;TK.lastMsg=now}}}
+function idleMsg(){
+ const s=feedState(),d=new Date(),p2=x=>String(x).padStart(2,'0'),opts=[];
+ opts.push(`UTC ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}   LOCAL ${p2(d.getHours())}:${p2(d.getMinutes())}`);
+ if(s==='live')opts.push(`LIVE ADS-B  ${FEED.count} AIRCRAFT`);
+ else if(s==='delayed')opts.push(`LIVE DATA DELAYED  ${Math.round(feedAge()/60)} MIN`);
+ else if(s==='offline')opts.push('LIVE DATA OFFLINE  SIMULATED TRAFFIC');
+ else opts.push(`SIMULATED TRAFFIC  ${planes.length} FLIGHTS`);
+ for(const c of S.pins.slice(0,5)){const A=BY[c];if(!A)continue;
+  if(useLive()){let n=0;for(const q of livePl)if(q.near===c)n++;opts.push(inCover(A)?`${c}  ${n} AIRCRAFT WITHIN 40 NM`:`${c}  OUTSIDE LIVE COVERAGE`)}
+  else if(A.cfg){let a=0,dd=0;for(const p of planes)if(p.loc===c){if(p.pat)a++;else dd++}opts.push(`${c}  ARR ${a} RWY ${A.cfg.arr.name}  DEP ${dd} RWY ${A.cfg.dep.name}`)}}
+ TK.idleI=(TK.idleI+1)%opts.length;return opts[TK.idleI]}
 
-/* header */
-function hud(){const d=new Date();$('clk').innerHTML=`${String(d.getHours()).padStart(2,'0')}<b>:</b>${String(d.getMinutes()).padStart(2,'0')}`;
- $('nV').textContent=inView;$('nT').textContent=VIEW().length;
+/* ================= header ================= */
+const DAYS=['SUN','MON','TUE','WED','THU','FRI','SAT'],MONS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+function hud(){
+ const d=new Date(),p2=x=>String(x).padStart(2,'0');let h=d.getHours(),m=d.getMinutes(),suf='';
+ if(S.clock==='utc'){h=d.getUTCHours();m=d.getUTCMinutes();suf='<small>Z</small>'}else if(S.clock==='12'){suf=`<small>${h<12?'AM':'PM'}</small>`;h=h%12||12}
+ const ck=$('clk');ck.innerHTML=`${p2(h)}<b>:</b>${p2(m)}${suf}`;ck.classList.toggle('blink',motion());
+ $('date').textContent=`${DAYS[d.getDay()]} ${d.getDate()} ${MONS[d.getMonth()]}  ·  ${S.clock==='utc'?'LOCAL '+p2(d.getHours())+':'+p2(d.getMinutes()):'UTC '+p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())}`;
+ const s=feedState();
+ $('nV').textContent=inView.toLocaleString();$('nT').textContent=VIEW().length.toLocaleString();$('nTl').textContent=useLive()?'LIVE':'FLIGHTS';
+ // nearest pinned or large airport to the view centre
  const c=[ILAT(cam.y),cam.x*360-180];let A=null;
- if(cam.z>=6){let bd=1e9;for(const X of (S.pins.map(k=>BY[k]).filter(Boolean).concat(LARGE))){const dd=gd(c,[X.lat,X.lon]);if(dd<bd-(isPin(X)?40:0)){bd=dd;A=X}}if(bd>250)A=null}
- $('fc').textContent=A?A.i:'WORLD';const ago=liveNow?Math.max(0,Math.round(Date.now()/1000-liveNow)):0;const src=useLive()?(ago<90?'LIVE':`LIVE · ${Math.round(ago/60)} MIN OLD`):S.mode==='live'?`Simulated · live feed ${liveErr||'loading'}`:'Simulated traffic';$('fn').textContent=A?`${A.c||A.n} · ${src}`:src}
+ if(cam.z>=6&&AP.length){let bd=1e9;for(const X of S.pins.map(k=>BY[k]).filter(Boolean).concat(LARGE)){if(Math.abs(X.lat-c[0])>6)continue;const dd=gd(c,[X.lat,X.lon])-(isPin(X)?40:0);if(dd<bd){bd=dd;A=X}}if(bd>200)A=null}
+ $('fc').textContent=A?A.i:cam.z<3.2?'WORLD':regionName(c);$('fn').textContent=A?(A.c?A.c+' · ':'')+A.n:'';
+ const age=feedAge(),ag=age<90?Math.round(age)+' S':Math.round(age/60)+' MIN';
+ const B={live:['live','LIVE · '+ag],delayed:['delayed','DELAYED · '+ag],offline:['offline','OFFLINE · SIMULATED'],loading:['loading','CONNECTING'],sim:['sim','SIMULATED']}[s];
+ const bd=$('badge');bd.className='badge '+B[0];$('badgeT').textContent=B[1];
+ bd.title=s==='offline'?'Live data unavailable: the aircraft shown are simulated':s==='sim'?'Simulated traffic: nothing shown is real':'Live ADS-B data from adsb.lol';
+ feedInfo();
+}
+function regionName([lat,lon]){
+ if(lat>12&&lon>-170&&lon<-50)return lat>50&&lon<-130?'ALASKA':'N AMERICA';if(lat<=12&&lat>-60&&lon>-95&&lon<-30)return'S AMERICA';
+ if(lat>35&&lon>-25&&lon<45)return'EUROPE';if(lat>12&&lat<=42&&lon>25&&lon<63)return'MID EAST';if(lat<=37&&lat>-37&&lon>-20&&lon<52)return'AFRICA';
+ if(lat>-50&&lat<0&&lon>110&&lon<180)return'OCEANIA';if(lon>60&&lon<150&&lat>-11)return'ASIA';if(lon>-60&&lon<-10&&lat>20)return'ATLANTIC';if(lon<-130||lon>150)return'PACIFIC';return'OCEAN'}
+$('badge').onclick=()=>openPanel('trf');
+$('badge').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')openPanel('trf')};
 
-/* boot */
-async function getJSON(url,frac0,frac1){const r=await fetch(url);const len=+r.headers.get('content-length')||0;const rd=r.body.getReader();const parts=[];let got=0;
- for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('load').textContent=`LOADING MAP ${len?Math.round((frac0+(frac1-frac0)*got/len)*100)+'%':Math.round(got/1024)+' KB'}`}
+/* ================= ambient, idle, tour, keyboard ================= */
+const REGIONS=[[50,-35,4.3],[49,6,5.2],[38,-82,5.2],[36,-112,5.4],[33,126,5],[25,53,5.6],[-30,145,5.2],[13,100,5.4]];
+let tourT=performance.now(),tourI=-1,tourZ=0;
+const tourOn=()=>+S.tour===1||+S.ambient===1;
+function tourNext(manual){
+ const pins=S.pins.filter(c=>BY[c]);setFollow(false);
+ if(pins.length){tourI=(tourI+1)%pins.length;const A=BY[pins[tourI]];tourZ++;const z=manual?9:pins.length===1?(tourZ%2?8.8:6.4):(tourZ%4===3?6.6:8.8);flyTo(A.lat,A.lon,z,{slow:!manual});if(manual){selA=A;selP=null;card()}}
+ else{tourI=(tourI+1)%REGIONS.length;const R=REGIONS[tourI];flyTo(R[0],R[1],R[2],{slow:!manual})}
+ tourT=performance.now()}
+function setAmbient(on){S.ambient=on?1:0;save();document.body.classList.toggle('ambient',on);if(on){closePanel();TK.queue=TK.queue.filter(e=>e.pr>=2);tourT=performance.now()}
+ mark();requestAnimationFrame(()=>{tkLayout()});touched()}
+function showHelp(on){$('help').hidden=!on}
+$('help').addEventListener('click',e=>{if(e.target.id==='help'||e.target.closest('[data-close]'))showHelp(false)});
+const KEYS=[['+ / −','Zoom in / out'],['Arrows','Pan'],['0','Whole world'],['N','Next pinned airport'],['F','Full screen'],['A','Ambient mode'],['H','Hide or show controls'],['T','Airport tour on / off'],['L','Cycle aircraft tags'],['R','Cycle routes'],['Space','Follow the selected aircraft'],['/','Search airports'],['S','Settings'],['Esc','Close, stop following'],['?','This list']];
+$('keys').innerHTML=KEYS.map(([k,d])=>`<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join('');
+let hideUI=false;
+addEventListener('keydown',e=>{
+ if(e.target.matches('input,textarea')){if(e.key==='Escape'){e.target.blur();closePanel()}return}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;touched();const k=e.key;const pan=(dx,dy)=>{fly=null;setFollow(false);const w=256*2**cam.z;cam.x+=dx*W*.12/w;cam.y+=dy*H*.12/w;clampCam()};
+ if(k==='+'||k==='=')zoomBy(1);else if(k==='-'||k==='_')zoomBy(-1);
+ else if(k==='ArrowLeft')pan(-1,0);else if(k==='ArrowRight')pan(1,0);else if(k==='ArrowUp')pan(0,-1);else if(k==='ArrowDown')pan(0,1);
+ else if(k==='0')worldView();else if(k==='n'||k==='N')tourNext(true);else if(k==='f'||k==='F')toggleFS();
+ else if(k==='a'||k==='A')setAmbient(!+S.ambient);
+ else if(k==='h'||k==='H'){hideUI=!hideUI;document.body.classList.toggle('idle',hideUI);if(!hideUI)lastInput=performance.now()}
+ else if(k==='t'||k==='T'){setOpt('tour',+S.tour?0:1);say(+S.tour?'AIRPORT TOUR ON':'AIRPORT TOUR OFF',{k:'tour'+Date.now(),pr:3})}
+ else if(k==='l'||k==='L')setOpt('labels',(+S.labels+1)%3);else if(k==='r'||k==='R')setOpt('routes',(+S.routes+1)%3);
+ else if(k===' '){e.preventDefault();if(selP)setFollow(!follow)}
+ else if(k==='/'){e.preventDefault();openPanel('apt');$('q').focus()}
+ else if(k==='s'||k==='S')panel.hidden?openPanel():closePanel();
+ else if(k==='?')showHelp($('help').hidden);
+ else if(k==='Escape'){if(!$('help').hidden)showHelp(false);else if(!panel.hidden)closePanel();else if(follow)setFollow(false);else{selP=null;selA=null;card()}}
+ else return;
+});
+function toggleFS(){try{const d=document.documentElement;const r=document.fullscreenElement||document.webkitFullscreenElement?(document.exitFullscreen||document.webkitExitFullscreen).call(document):(d.requestFullscreen||d.webkitRequestFullscreen).call(d);r&&r.catch&&r.catch(()=>{})}catch(err){}}
+document.addEventListener('fullscreenchange',()=>{$('fs').textContent=document.fullscreenElement?'Exit full screen':'Full screen';wake()});
+let wl=null;async function wake(){try{if(navigator.wakeLock&&!wl&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+addEventListener('pointerdown',wake,{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(document.fullscreenElement||+S.ambient)wake();if(S.mode==='live'&&performance.now()>FEED.next-5000)pullLive();lastF=performance.now()}});
+['mousemove','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{if(!hideUI)touched()},{passive:true}));
+setInterval(()=>{if(hideUI)return;const idle=+S.autohide===1&&performance.now()-lastInput>(+S.ambient?4000:9000)&&panel.hidden&&$('help').hidden&&!ptr.size&&!document.activeElement.matches('input');document.body.classList.toggle('idle',idle)},500);
+
+/* ================= boot ================= */
+async function getJSON(url,f0,f1,prog){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);const len=+r.headers.get('content-length')||0;
+ if(!r.body||!r.body.getReader)return r.json();
+ const rd=r.body.getReader(),parts=[];let got=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;prog(len?f0+(f1-f0)*Math.min(1,got/len):f0+(f1-f0)*Math.min(.95,got/(url.startsWith('map')?1.3e6:5e5)))}
  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()))}
-(async()=>{
- try{
-  const[mapRaw,apRaw]=await Promise.all([getJSON('map.json',0,.7),getJSON('airports.json',.7,1)]);
-  MAP=prepMap(mapRaw);
-  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8],x:MX(a[6]),y:MY(a[5])}));
-  for(const A of AP)BY[A.i]=A;LARGE=AP.filter(A=>A.L);
-  S.pins=S.pins.filter(c=>BY[c]);
-  $('load').remove();
- }catch(err){$('load').textContent='MAP FAILED TO LOAD';return}
- layout();
- for(const c of S.pins)activate(BY[c]);
- for(let i=0;i<TGT[S.traffic].g;i++)spawnGlobal();
- for(let i=0;i<120;i++)step(1,true);
- queue.length=0;pinsUI();mark();
- flap(S.pins.length?`WELCOME  PINNED ${S.pins.join(' ')}`:'WELCOME  PIN AN AIRPORT IN SETTINGS');
- pullLive().then(()=>{if(useLive())queue.length=0});setInterval(pullLive,45000);
- hud();setInterval(hud,1000);
- let lastF=0,cardT=0,tourT=performance.now(),tourI=0,saveT=0;
- function frame(now){
-  requestAnimationFrame(frame);if(now-lastF<33)return;
-  const dt=Math.min(.1,(now-lastF)/1000);lastF=now;
-  if(useLive())updateLive(dt);else{let s=dt*S.pace;while(s>0){const d=Math.min(.5,s);step(d);s-=d}}
-  stepFly(now);
-  if(selP&&selP.live&&!liveMap.has(selP.id)){selP=null;follow=false;card()}
-  if(follow&&selP&&!fly){cam.x=MX(selP.lon);cam.y=MY(selP.lat)}
-  if(+S.tour&&S.pins.length&&!ptr.size&&now-tourT>45000){tourT=now;tourI=(tourI+1)%S.pins.length;const A=BY[S.pins[tourI]];if(A){follow=false;flyTo(A.lat,A.lon,9.5)}}
-  draw(now/1000);
-  if(now-cardT>400){cardT=now;live()}
-  if(now-saveT>3000){saveT=now;S.cam={x:cam.x,y:cam.y,z:cam.z};save()}
- }
+let lastF=performance.now(),viewSrc='',cardT=0,saveT=0,hudT=0;
+function onSrc(old,now){
+ if(now==='live')for(const q of livePl)q.fi=0;else if(now==='sim')for(const p of planes)p.fi=Math.min(p.fi,.2);
+ if(selP&&((now==='live')!==!!selP.live))deselect();
+ if(old&&S.mode==='live'){if(now==='live'&&old==='sim')say('LIVE DATA RESTORED',{k:'lr'+Date.now(),pr:3});if(now==='sim')say('LIVE DATA UNAVAILABLE  SIMULATED TRAFFIC',{k:'lu'+Date.now(),pr:3})}
+ hud()}
+function frame(now){
  requestAnimationFrame(frame);
- let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(layout)}).observe(st);
+ const dt=Math.min(.1,Math.max(0,(now-lastF)/1000));lastF=now;
+ stepCam(dt);stepFly(now);
+ const s=feedState(),src=s==='loading'?'none':useLive()?'live':'sim';
+ if(src!==viewSrc){onSrc(viewSrc,src);viewSrc=src}
+ if(src==='live')updateLive(dt);else if(src==='sim'){let r=dt*S.pace;while(r>1e-6){const d=Math.min(.5,r);step(d);r-=d}}
+ if(follow&&selP&&!fly){let dx=MX(selP.lon)-cam.x;dx-=Math.round(dx);const k=1-Math.exp(-dt*7);cam.x+=dx*k;cam.y+=(MY(selP.lat)-cam.y)*k}
+ clampCam();
+ if(tourOn()&&!ptr.size&&!follow&&now-Math.max(tourT,lastInput)>S.tourMin*6e4)tourNext(false);
+ render(now);tkDraw(now);
+ if(now-cardT>500){cardT=now;liveCard()}
+ if(now-hudT>1000){hudT=now;hud()}
+ if(now-saveT>4000){saveT=now;S.cam={x:+cam.x.toFixed(6),y:+cam.y.toFixed(6),z:+cam.z.toFixed(3)};save()}
+}
+(async()=>{
+ const prog=f=>{$('loadB').style.width=(f*100).toFixed(0)+'%'};
+ try{
+  const pr={m:0,a:0},upd=()=>prog(pr.m*.75+pr.a*.25);
+  const[mapRaw,apRaw]=await Promise.all([getJSON('map.json',0,1,f=>{pr.m=f;upd()}),getJSON('airports.json',0,1,f=>{pr.a=f;upd()})]);
+  MAP=prepMap(mapRaw);
+  AP=apRaw.map(a=>({i:a[0],n:a[1],c:a[2],k:a[3],ct:a[4],lat:a[5],lon:a[6],L:a[7],rw:a[8]||[],x:MX(a[6]),y:MY(a[5])}));
+  for(const A of AP)BY[A.i]=A;LARGE=AP.filter(A=>A.L);for(const A of LARGE)(BYCT[A.ct]||(BYCT[A.ct]=[])).push(A);
+  S.pins=S.pins.filter(c=>BY[c]);
+ }catch(err){$('loadT').textContent='MAP FAILED TO LOAD · RELOAD TO RETRY';console.error(err);return}
+ fetch('config.json').then(r=>r.json()).then(c=>{if(c&&Array.isArray(c.points))COVER={r:+c.radius_nm||250,pts:c.points}}).catch(()=>{});
+ layout();
+ if(!camSaved){const A=BY[S.last]||BY[S.pins[0]];if(A){cam.x=MX(A.lon);cam.y=MY(A.lat);cam.z=6.4}else{cam.x=MX(-30);cam.y=MY(30);cam.z=zMin()}}
+ clampCam();
+ for(const c of S.pins)activate(BY[c]);
+ for(let i=0;i<tgt().g;i++)spawnGlobal();
+ for(let i=0;i<120;i++)step(1,true);
+ for(const p of planes)p.fi=1;
+ pinsUI();buildOpts();mark();document.body.classList.toggle('ambient',+S.ambient===1);
+ const ld=$('load');ld.style.transition='opacity .8s';ld.style.opacity=0;setTimeout(()=>ld.remove(),900);
+ tkLayout();tkSet('PIXEL FLIGHT RADAR');TK.hold=performance.now()+5000;TK.lastMsg=performance.now();
+ say(S.pins.length?`PINNED  ${S.pins.slice(0,6).join(' ')}`:'PIN AN AIRPORT IN SETTINGS',{k:'welcome',pr:1});
+ if(S.mode==='live')pullLive();
+ setInterval(()=>{if(S.mode==='live'&&!document.hidden&&performance.now()>=FEED.next)pullLive()},1000);
+ setInterval(tkTick,400);
+ hud();requestAnimationFrame(frame);
+ let rz=0;new ResizeObserver(()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{layout();tkLayout()})}).observe(st);
+ if(document.fonts)document.fonts.ready.then(()=>{TK.dirty=true});
+ window.__radar={S,cam,FEED,feedState,VIEW,planes:()=>planes,live:()=>livePl,flyTo,tick:()=>TK.text};
 })();
 }
 </script>
