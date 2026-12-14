@@ -22,6 +22,17 @@ Selecting an aircraft opens a small MCDU-style panel (toggle with **Flight deck*
 
 The default **Flight deck** theme uses navigation-display colours: the selected flight plan and every final approach in magenta, waypoints as magenta diamonds, airports and descending traffic in cyan, climbing traffic in green and cruising traffic in white. For real flights the only diamonds are the destination and an estimated final fix (`FF` + runway) 5 nm out on the approach. Other themes (Sunset, Amber, Phosphor, Ice and the rest) are under Settings. Sunset borrows a city dusk: orange horizon coastline, blue-teal cruising traffic, gold climbs and rose approaches.
 
+### Ground traffic
+
+Aircraft on the ground are shown by what they are doing:
+
+- **Parked** (under 5 kt): dim, small, no glow, no tag.
+- **Taxiing** (5–35 kt): airport colour with a soft glow, a short trail, a blinking taxi light and a `TAXI 015` tag when close in.
+- **Takeoff roll**: departure colour, full size, landing lights, trail and a `T/O 142` tag from further out.
+- **Landing roll**: arrival colour, the same treatment and a `LAND 118` tag. Live, a fast aircraft on the ground counts as landing for 90 s after it was last seen airborne or while it is slowing down between reports, and as taking off while it is speeding up.
+
+Low arrivals on final show their landing lights too. The aircraft card names the state.
+
 ### Quick toggles
 
 Two buttons under the zoom controls: **✈** shows or hides aircraft (key `P`; a selected aircraft stays visible) and **▲** turns terrain on or off (key `G`). Both are also under Settings and are remembered.

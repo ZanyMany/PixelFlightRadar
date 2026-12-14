@@ -228,7 +228,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.6.1',BUILD='2026-12-12';
+const VERSION='2.7.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2,planes:1,terr:1};
@@ -419,7 +419,7 @@ function move(p,dt,q){
  }else if(p.ph==='gone')p.alt=Math.max(0,p.alt-25*dt);
  if(dt>0)p.va+=((p.alt-a0)/dt-p.va)*Math.min(1,dt*1.2);
  const v=p.va;
- p.vs=(p.ph==='hold'||p.ph==='roll'||p.ph==='out')?'gnd':(p.vs==='clb'?v>2:v>5)?'clb':(p.vs==='dsc'?v<-2:v<-5)?'dsc':'crz';
+ p.vs=(p.ph==='hold'||p.ph==='roll'||p.ph==='out')?'gnd':(p.vs==='clb'?v>2:v>5)?'clb':(p.vs==='dsc'?v<-2:v<-5)?'dsc':'crz';p.gp=gPhase(p);
  p.tt+=dt;if(p.tt>=6){p.tt=0;const tr=p.trail;tr.push([simT,p.lat,p.lon]);while(tr.length&&(tr[0][0]<simT-1500||tr.length>260))tr.shift()}
 }
 
@@ -577,7 +577,22 @@ function placeLive(q,now,pn){
  const sa=staleAfter(b);q.stale=q.age>sa;q.sf=q.stale?clamp(1-(q.age-sa)/90,0,1):1;
  q.va=b.gnd?0:b.rate/60;
  const r=b.rate;q.vs=b.gnd?'gnd':(q.vs==='clb'?r>250:r>500)?'clb':(q.vs==='dsc'?r<-250:r<-500)?'dsc':'crz';
+ if(!b.gnd)q.airT=b.ts;
+ if(b.ts!==q.bts){if(q.bts&&b.ts-q.bts>=1&&b.ts-q.bts<90)q.acc=(b.gs-q.bgs)/(b.ts-q.bts);q.bts=b.ts;q.bgs=b.gs}   // speeding up or slowing down between reports
+ q.gp=gPhase(q);
 }
+
+// what an aircraft on the ground is doing: parked, taxiing, takeoff roll or landing roll.
+// Live: from ground speed; fast on the ground is a landing roll for the 90 s after it was last seen
+// airborne or while slowing down between reports, otherwise a takeoff roll;
+// simulated: from the flight's own phase.
+function gPhase(q){
+ if(q.vs!=='gnd')return'';
+ if(!q.live){const ph=q.ph;return ph==='roll'?'to':ph==='out'?(q.spd>35?'ldg':'taxi'):q.spd>2?'taxi':'park'}
+ const v=q.spd||0;if(v<5)return'park';if(v<35)return'taxi';
+ if(q.acc>.4)return'to';   // clearly speeding up: a takeoff, even if the air/ground flag flickered at rotation
+ if(q.acc<-.4||q.airT&&q.base&&q.base.ts-q.airT<90)return'ldg';
+ return q.gp==='ldg'?'ldg':'to'}
 const evState=new Map();
 function updateLive(dt){
  const now=nowS(),pn=performance.now();let rm=false;
@@ -964,7 +979,8 @@ function planeLen(len,z){const base=z<7?6:z<8.5?7.5:z<10.5?7.5+(z-8.5)*1.75:z<12
 function splat(c,x,y,a){x-=.5;y-=.5;const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
  c.globalAlpha=a*Math.min(1,(1-fx)*(1-fy)*1.6);c.fillRect(ix,iy,1,1);c.globalAlpha=a*Math.min(1,fx*(1-fy)*1.6);c.fillRect(ix+1,iy,1,1);
  c.globalAlpha=a*Math.min(1,(1-fx)*fy*1.6);c.fillRect(ix,iy+1,1,1);c.globalAlpha=a*Math.min(1,fx*fy*1.6);c.fillRect(ix+1,iy+1,1,1)}
-const colKey=q=>q===selP?'sel':q.vs==='clb'?'dep':q.vs==='dsc'?'arr':q.vs==='gnd'?'gnd':'ovr';
+const colKey=q=>q===selP?'sel':q.vs==='clb'?'dep':q.vs==='dsc'?'arr':q.vs==='gnd'?(q.gp==='to'?'dep':q.gp==='ldg'?'arr':q.gp==='taxi'?'apt':'gnd'):'ovr';
+const parked=q=>q.vs==='gnd'&&q.gp!=='taxi'&&q.gp!=='to'&&q.gp!=='ldg';
 const alphaOf=q=>(q.fi??1)*(q.fade??1)*(q.sf??1);
 const trailLen=q=>{const n=+S.trail;const L=q.live?[0,180,480,1200][n]:[0,150,420,1200][n];return q===selP?Math.max(L,900):L};
 
@@ -974,7 +990,7 @@ function drawTrails(set,P){
  const add=(key,b,x0,y0,x1,y1)=>{const kk=key+b;let pa=buckets.get(kk);if(!pa){pa=new Path2D();buckets.set(kk,pa);pa.key=key;pa.b=b}pa.moveTo(x0,y0);pa.lineTo(x1,y1)};
  const nowL=nowS();
  for(const q of set){
-  const sel=q===selP;if(!sel&&(!q.vis||z<4.5||q.vs==='gnd'||!+S.trail))continue;
+  const sel=q===selP;if(!sel&&(!q.vis||z<4.5||parked(q)||q.vs==='gnd'&&z<9||!+S.trail))continue;
   const tr=q.live?q.hist:q.trail;if(!tr||!tr.length)continue;
   const L=trailLen(q);if(!L)continue;const now=q.live?nowL:simT,key=colKey(q),base=(sel?.95:.5)*alphaOf(q);
   let px=q.sx,py=q.sy,pt=now;
@@ -1030,11 +1046,12 @@ function drawRoutes(set,P,t){
 
 function drawPlane(c,q,col,a,t){
  const z=cam.z,x=q.sx,y=q.sy,sel=q===selP;c.fillStyle=col;
- if((z<4||q.vs==='gnd'&&z<11)&&!sel){splat(c,x,y,q.vs==='gnd'?a*.5:a);return}
- if(q.vs==='gnd'&&!sel)a*=.7;
+ const pk=parked(q);
+ if((z<4||q.vs==='gnd'&&z<11)&&!sel){splat(c,x,y,pk?a*.5:a);return}
+ if(pk&&!sel)a*=.7;
  if(z<6.3&&!sel){const u=Math.sin(q.h*D2R),v=-Math.cos(q.h*D2R);splat(c,x,y,a);splat(c,x-u*1.7,y-v*1.7,a*.38);return}
  if(!q.dim||q.dimT!==q.type+q.cat){q.dim=DIM(q);q.dimT=q.type+q.cat}
- const[fam,len,span]=q.dim;let L=planeLen(len,z)*(sel?1.15:1);if(q.vs==='gnd'&&!sel)L*=.75;q.Lc=L;
+ const[fam,len,span]=q.dim;let L=planeLen(len,z)*(sel?1.15:1);if((pk||q.gp==='taxi')&&!sel)L*=.75;q.Lc=L;
  c.globalAlpha=a;c.setTransform(L,0,0,L,0,0);c.translate(x/L,y/L);c.rotate(q.h*D2R);
  if(fam==='heli'){c.fill(HELI_BODY);
   if(L>=4.5){const r=span/len*.5,ang=motion()?t*14+(hash(String(q.id))%7):.6;c.globalAlpha=a*.55;c.lineWidth=.9/L;c.strokeStyle=col;c.beginPath();
@@ -1043,6 +1060,12 @@ function drawPlane(c,q,col,a,t){
  else c.fill(shapeOf(fam,len,span));
  c.setTransform(1,0,0,1,0,0);
  if(q.live&&q.stale){c.globalAlpha=a*.6;c.fillStyle='#000';c.fillRect(Math.floor(x),Math.floor(y),1,1)}   // hollow centre: no longer updated
+ // lights on moving ground traffic and low arrivals: a taxi light, or the pair of landing lights
+ const lit=q.gp==='taxi'||q.gp==='to'||q.gp==='ldg'||(q.app&&q.alt<2500);
+ if(lit&&z>=10.5){const u=Math.sin(q.h*D2R),v=-Math.cos(q.h*D2R),d=L*.62+1;hc.fillStyle=pal().sel?rgb(pal().sel):'#fff';hc.globalAlpha=Math.min(1,a*(motion()&&q.gp==='taxi'?.75+.25*Math.sin(t*3+(hash(String(q.id))%9)):1));
+  if(q.gp==='taxi')hc.fillRect(Math.floor(x+u*d),Math.floor(y+v*d),1,1);
+  else for(const s of[-1,1])hc.fillRect(Math.floor(x+u*d-v*s*1.2),Math.floor(y+v*d+u*s*1.2),1,1);
+  hc.globalAlpha=1}
 }
 function drawBrackets(c,q,col,t,L){
  const xi=Math.floor(q.sx),yi=Math.floor(q.sy),e=Math.round(L);c.fillStyle=col;c.globalAlpha=motion()?.55+.45*Math.sin(t*3.2):.9;
@@ -1051,7 +1074,7 @@ function drawBrackets(c,q,col,t,L){
 
 const pad3=n=>String(Math.max(0,Math.round(n))).padStart(3,'0');
 function tagOf(q){
- if(q.vs==='gnd')return[q.cs,'GND '+pad3(q.spd)];
+ if(q.vs==='gnd')return[q.cs,q.gp==='to'?'T/O '+pad3(q.spd):q.gp==='ldg'?'LAND '+pad3(q.spd):q.gp==='taxi'?'TAXI '+pad3(q.spd):'PARKED'];
  const ar=q.va<-4?'_':q.va>4?'^':' ';
  return[q.cs,(q.alt>=18000?'FL'+Math.round(q.alt/100):pad3(q.alt/100))+ar+pad3(q.spd)+(q.live&&q.stale?'?':'')];
 }
@@ -1060,7 +1083,7 @@ const HUDB={t:0,b:[]};
 function drawLabels(set,P){
  const mode=+S.labels,z=cam.z,amb=+S.ambient,list=[];
  for(const q of set){if(!q.vis)continue;let show=q===selP||q===hoverP;
-  if(!show&&mode===1)show=amb?(z>=7.5&&(q.app||aptTraffic(q)&&q.vs!=='gnd'&&q.alt<12000)):(q.vs==='gnd'?z>=12.5&&q.spd>=5:z>=10.5||(z>=6.5&&(!!q.app||!!q.depR))||(z>=9&&aptTraffic(q)&&q.vs!=='crz'&&q.alt<10000));
+  if(!show&&mode===1)show=amb?(z>=7.5&&(q.app||aptTraffic(q)&&q.vs!=='gnd'&&q.alt<12000)):(q.vs==='gnd'?(q.gp==='to'||q.gp==='ldg'?z>=8.5:q.gp==='taxi'&&z>=12.5):z>=10.5||(z>=6.5&&(!!q.app||!!q.depR))||(z>=9&&aptTraffic(q)&&q.vs!=='crz'&&q.alt<10000));
   if(!show&&mode===2)show=z>=5.2&&(q.vs!=='gnd'||z>=9);
   if(show)list.push(q)}
  list.sort((a,b)=>(b===selP)-(a===selP)||(b===hoverP)-(a===hoverP)||aptTraffic(b)-aptTraffic(a)||(b.vs!=='crz')-(a.vs!=='crz'));
@@ -1115,7 +1138,7 @@ function render(now){
  let t1=performance.now();drawAirportFx(P,t,now);
  drawRoutes(set,P,t);drawFinals(set,P,t);mark('routes',t1);t1=performance.now();
  drawTrails(set,P);mark('trails',t1);t1=performance.now();
- for(const q of set){if(!q.vis)continue;const a=alphaOf(q);if(a<=0.01)continue;drawPlane(q.vs==='gnd'&&q!==selP?lc:hc,q,rgb(P[colKey(q)]),a,t)}   // parked aircraft don't glowmark('planes',t1);t1=performance.now();
+ for(const q of set){if(!q.vis)continue;const a=alphaOf(q);if(a<=0.01)continue;drawPlane(parked(q)&&q!==selP?lc:hc,q,rgb(P[colKey(q)]),a,t)}   // parked aircraft don't glowmark('planes',t1);t1=performance.now();
  if(selP&&selP.vis){const L=cam.z<6.3?4:(selP.Lc||7)/2+2.5;drawBrackets(hc,selP,rgb(P.sel),t,L)}
  drawLabels(set,P);mark('labels',t1);t1=performance.now();
  hc.globalAlpha=1;lc.globalAlpha=1;lc.drawImage(hi,0,0);
@@ -1231,7 +1254,7 @@ function liveCard(){
  if(selA&&$('cAct')){$('cAct').textContent=activityText(selA);return}
  if(!selP||!$('cA'))return;const q=selP,b=q.live?q.base:null;
  const alt=b?b.alt:q.alt,gnd=q.vs==='gnd',va=b?b.rate:q.va*60;
- $('cA').textContent=gnd?'Ground':(Math.round(alt/25)*25).toLocaleString()+' ft';
+ $('cA').textContent=gnd?({to:'Takeoff roll',ldg:'Landing roll',taxi:'Taxiing',park:'Parked'}[q.gp]||'Ground'):(Math.round(alt/25)*25).toLocaleString()+' ft';
  $('cS').textContent=Math.round(b?b.gs:q.spd)+' kt';
  $('cH').textContent=String(Math.round(b?b.trk:q.h)%360).padStart(3,'0')+'°';
  $('cV').textContent=gnd||Math.abs(va)<100?'level':(va>0?'↑ ':'↓ ')+(Math.round(Math.abs(va)/50)*50).toLocaleString();
