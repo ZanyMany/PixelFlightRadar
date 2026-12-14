@@ -47,7 +47,7 @@ Zoom right in (past about 10.8) and airports turn into diagrams:
 
 - Runways at their real width with centreline and threshold markings, from OurAirports (width, lighting, displaced thresholds).
 - **Runways not in use** keep faded edge and threshold lights. **Runways in use** light up and glow: white edge lights (amber over the last 2000 ft), centreline lights going red near the end, a green threshold with wing bars, red end lights, approach lights with sequenced flashers and PAPI lights beside the touchdown zone. Live, a runway counts as in use for 20 minutes after an approach or departure on it is seen; simulated, it follows the pinned airport's configuration.
-- Terminals, aprons and taxiways (with centreline lights when very close) from OpenStreetMap, in `apt/<IATA>.json`, loaded only when you zoom in on that airport. Only airports with a file show them.
+- Terminals, hangars and other airport buildings, aprons, taxiways (with centreline lights when very close) and gates, from Overture Maps (which includes OpenStreetMap), in `apt/<IATA>.json`, loaded only when you zoom in on that airport. Past zoom 12.3 buildings stand up as 3D blocks at their real height (slightly exaggerated). Only airports with a file show them.
 
 ### Feed states (top-left badge)
 
@@ -93,7 +93,7 @@ Note: GitHub disables scheduled workflows after 60 days without repository activ
 
 ## Airport detail
 
-`scripts/build_airport_detail.py` adds the runway details to `airports.json` and builds `apt/<IATA>.json` for the major airports from a public Overpass server (see the script's header for usage; `--runways-only` skips the diagrams).
+`scripts/build_airport_detail.py airports.csv runways.csv --runways-only` adds the OurAirports runway details to `airports.json`. `scripts/build_airport_overture.py [IATA ...]` builds `apt/<IATA>.json` for the major airports (or the ones named) from Overture Maps on AWS: aprons, taxiways, gates and buildings with heights. It needs `pip install pyarrow shapely`, takes a couple of hours for all of them and caches each batch in `out/overture/`.
 
 ## Rebuilding the map
 
@@ -101,4 +101,4 @@ Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_
 
 ## Credits
 
-Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; SRTM, GMTED2010, ETOPO1 and other sources).
+Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams and buildings: [Overture Maps Foundation](https://overturemaps.org) (ODbL), including © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; SRTM, GMTED2010, ETOPO1 and other sources).
