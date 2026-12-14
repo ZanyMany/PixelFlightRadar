@@ -197,7 +197,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
   <div class="pane" data-pane="amb">
     <div id="optsA"></div>
     <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
-    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen; SRTM, GMTED2010, ETOPO1 and others).</div>
+    <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams and buildings: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen; SRTM, GMTED2010, ETOPO1 and others).</div>
     <div class="about" id="ver"></div>
   </div>
 </div>
@@ -228,7 +228,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.7.0',BUILD='2026-12-12';
+const VERSION='2.8.0',BUILD='2026-12-12';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2,planes:1,terr:1};
@@ -878,7 +878,9 @@ function aptData(A){let d=APD.get(A.i);if(d){d.used=performance.now();return d.s
  fetch('apt/'+A.i+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
   const X0=Math.round(A.lon*1e5),Y0=Math.round(A.lat*1e5);
   const dec=(v,o)=>{const a=new Float64Array(v.length-o);let X=X0,Y=Y0;for(let i=o;i+1<v.length;i+=2){X+=v[i];Y+=v[i+1];a[i-o]=MX(X/1e5);a[i-o+1]=MY(Y/1e5)}return a};
-  d.t=(j.t||[]).map(v=>dec(v,0));d.a=(j.a||[]).map(v=>dec(v,0));d.w=(j.w||[]).map(v=>({w:v[0]||20,p:dec(v,1)}));d.st='ok';apdVer++;
+  const v2=j.v===2;
+  d.t=(j.t||[]).map(v=>{const p=dec(v,v2?1:0);let cy=0;for(let i=1;i<p.length;i+=2)cy+=p[i];return{h:v2?v[0]:0,p,cy:cy/(p.length/2)}}).sort((a,b)=>a.cy-b.cy);   // far (north) first
+  d.a=(j.a||[]).map(v=>dec(v,0));d.w=(j.w||[]).map(v=>({w:v[0]||20,p:dec(v,1)}));d.g=j.g&&j.g.length?dec(j.g,0):null;d.st='ok';apdVer++;
   if(APD.size>40){const old=[...APD.entries()].sort((a,b)=>a[1].used-b[1].used).slice(0,APD.size-40);for(const[k]of old)APD.delete(k)}
  }).catch(()=>{d.st='err'}).finally(()=>{apdLoads--})}
 function wpath(c,a,close){c.beginPath();for(let i=0;i<a.length;i+=2){const x=SX(a[i]),y=SY(a[i+1]);if(i)c.lineTo(x,y);else c.moveTo(x,y)}if(close)c.closePath()}
@@ -887,7 +889,14 @@ function aptDiagram(c,p,A,m){const d=aptData(A);if(!d)return;
  c.fillStyle=rgb(p.ring,.6);for(const s of d.a){wpath(c,s,1);c.fill()}
  c.strokeStyle=rgb(p.apt,.2);for(const t of d.w){c.lineWidth=Math.max(1,t.w*m);wpath(c,t.p,0);c.stroke()}
  if(cam.z>=13.3){c.strokeStyle=rgb(p.dep,.2);c.lineWidth=1;c.setLineDash([1,Math.max(2,Math.round(30*m))]);for(const t of d.w){wpath(c,t.p,0);c.stroke()}c.setLineDash([])}   // taxiway centreline lights
- c.lineWidth=1;c.fillStyle=rgb(p.apt,.3);c.strokeStyle=rgb(p.txt,.8);for(const s of d.t){wpath(c,s,1);c.fill();c.stroke()}
+ if(d.g&&cam.z>=13.5){c.fillStyle=rgb(p.apt,.55);for(let i=0;i<d.g.length;i+=2)c.fillRect(Math.floor(SX(d.g[i])),Math.floor(SY(d.g[i+1])),1,1)}   // gates
+ // buildings: flat footprints from afar, raised blocks (real height, exaggerated a little) when close
+ c.lineWidth=1;const up=cam.z>=12.3?m*1.8:0;
+ for(const b of d.t){const s=b.p,o=Math.min(30,(b.h||8)*up);
+  if(o>=1){c.fillStyle=rgb(p.apt,.16);c.beginPath();
+   for(let i=0;i+3<s.length;i+=2){const x0=SX(s[i]),y0=SY(s[i+1]),x1=SX(s[i+2]),y1=SY(s[i+3]);c.moveTo(x0,y0);c.lineTo(x1,y1);c.lineTo(x1,y1-o);c.lineTo(x0,y0-o);c.closePath()}
+   c.fill();c.strokeStyle=rgb(p.apt,.3);c.stroke()}
+  c.save();if(o>=1)c.translate(0,-o);wpath(c,s,1);c.fillStyle=rgb(p.apt,o>=1?.42:.3);c.fill();c.strokeStyle=rgb(p.txt,.85);c.stroke();c.restore()}
  c.restore()}
 // a runway in screen cells: a is the start of r (first id), u along it, n across, k cells per foot
 function rwyGeo(r,rev){let a=[SX(MX(r[2])),SY(MY(r[1]))],b=[SX(MX(r[5])),SY(MY(r[4]))];if(rev)[a,b]=[b,a];
