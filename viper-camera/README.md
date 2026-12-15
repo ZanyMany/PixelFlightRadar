@@ -106,7 +106,7 @@ Notes from the research:
 
 ### Build and install
 
-Requires JDK 17+ and the Android SDK (platform 35, build-tools 35).
+Requires JDK 17+ and the Android SDK (platform 35, build-tools 35). The app runs on Android 6.0 (API 23) and newer; the Camera2 route needs Android 9+, the direct USB route works on all of them.
 
 ```bash
 cd viper-camera
@@ -165,7 +165,7 @@ Settings save immediately and persist between launches.
 |---|---|
 | Debug and minified release APKs build | ✅ |
 | Unit tests: eyepiece geometry for all three layouts, mm→px, per-eye offsets/scale/flips, clipping, crop, zoom, clamping, default format choice | ✅ 11/11 |
-| Android Lint (incl. API-level checks against minSdk 28) | ✅ 0 errors |
+| Android Lint (incl. API-level checks against minSdk 23, Android 6.0) | ✅ 0 errors |
 | GLSL shaders compiled with the Khronos reference compiler (`glslangValidator`) | ✅ |
 | Release APK requests only `CAMERA`; library storage/audio permissions removed | ✅ |
 | Native libraries present for arm64/armv7 and 16 KB-aligned (`zipalign -P 16`) | ✅ |

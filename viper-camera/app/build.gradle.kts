@@ -9,9 +9,9 @@ android {
 
     defaultConfig {
         applicationId = "com.viper.camera"
-        // Android 9: first release with the external (USB) camera HAL level in Camera2,
-        // and the release that ties USB video-class access to the CAMERA permission.
-        minSdk = 28
+        // Android 6.0, so older phones such as the Galaxy S7 (last official update: Android 8.0)
+        // can run it. Direct USB works there; Camera2 external cameras need Android 9+ firmware.
+        minSdk = 23
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"

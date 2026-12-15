@@ -75,7 +75,7 @@ class MainActivity : Activity(), EyeRenderer.Listener, CaptureController.Ui, Set
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val pm = getSystemService(PowerManager::class.java)
         // Holds clocks steady for long sessions instead of bursting and then throttling.
-        if (pm.isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(true)
+        if (Build.VERSION.SDK_INT >= 24 && pm.isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(true)
         preferFastestRefreshRate()
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }

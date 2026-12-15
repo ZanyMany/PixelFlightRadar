@@ -94,7 +94,7 @@ class Camera2ExternalSource(
         host.onControlsChanged(controls.values.toList())
         host.report(CaptureState.Connecting(displayName(id), ActiveRoute.CAMERA2))
         try {
-            manager.openCamera(id, executor, deviceCallback)
+            manager.openCamera(id, deviceCallback, handler)
         } catch (e: CameraAccessException) {
             host.onSourceLost("Could not open camera: ${reasonOf(e)}", retry = true)
         } catch (e: SecurityException) {
@@ -186,13 +186,14 @@ class Camera2ExternalSource(
         }
         try {
             session = null // createCaptureSession closes the previous session itself
-            val cfg = SessionConfiguration(
-                SessionConfiguration.SESSION_REGULAR,
-                listOf(OutputConfiguration(s)),
-                executor,
-                cb,
-            )
-            dev.createCaptureSession(cfg)
+            if (Build.VERSION.SDK_INT >= 28) {
+                dev.createCaptureSession(SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR, listOf(OutputConfiguration(s)), executor, cb,
+                ))
+            } else {
+                @Suppress("DEPRECATION")
+                dev.createCaptureSession(listOf(s), cb, handler)
+            }
         } catch (e: Exception) {
             host.onSourceLost("Could not start the stream: ${e.message}", retry = true)
         }
