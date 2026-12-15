@@ -56,6 +56,8 @@ data class ViperSettings(
     var verticalOffsetMm: Float = 0f,
     /** Keep each eye's picture inside its own half so neither eye sees the other's image. */
     var clipToHalf: Boolean = true,
+    /** Fill each eye's area completely by trimming the picture's edges, instead of fitting it whole. */
+    var fill: Boolean = false,
     var left: EyeSettings = EyeSettings(),
     var right: EyeSettings = EyeSettings(),
     var crop: Crop = Crop(),
@@ -77,6 +79,7 @@ data class ViperSettings(
             putFloat("separationMm", separationMm)
             putFloat("verticalOffsetMm", verticalOffsetMm)
             putBoolean("clipToHalf", clipToHalf)
+            putBoolean("fill", fill)
             putEye("left", left)
             putEye("right", right)
             putFloat("crop.l", crop.left); putFloat("crop.r", crop.right)
@@ -111,6 +114,7 @@ data class ViperSettings(
                 separationMm = p.getFloat("separationMm", d.separationMm),
                 verticalOffsetMm = p.getFloat("verticalOffsetMm", d.verticalOffsetMm),
                 clipToHalf = p.getBoolean("clipToHalf", d.clipToHalf),
+                fill = p.getBoolean("fill", d.fill),
                 left = eye("left"),
                 right = eye("right"),
                 crop = Crop(p.getFloat("crop.l", 0f), p.getFloat("crop.r", 0f), p.getFloat("crop.t", 0f), p.getFloat("crop.b", 0f)),

@@ -156,9 +156,15 @@ class SetupPanel(
             updateEyeNote()
             actions.onSettingsChanged()
         }.view)
+        body.addView(ChoiceRow(ctx, "Picture fit",
+            listOf("Fit: whole picture, black bars", "Fill: fill each eye, trim edges"),
+            if (settings.fill) 1 else 0) { i ->
+            settings.fill = i == 1
+            actions.onSettingsChanged()
+        }.view)
         val halfMm = screenWidthMm / 2f
         body.addView(SliderRow(ctx, "Image width", 0f, halfMm.roundToInt().toFloat(), (halfMm * 2).roundToInt().coerceAtLeast(10),
-            settings.imageWidthMm, { if (it <= 0.01f) "fill half" else "%.1f mm".format(it) }) {
+            settings.imageWidthMm, { if (it <= 0.01f) "whole half" else "%.1f mm".format(it) }) {
             settings.imageWidthMm = it; actions.onSettingsChanged()
         }.view)
         body.addView(SliderRow(ctx, "Separation (centre to centre)", 0f, screenWidthMm.roundToInt().toFloat(),

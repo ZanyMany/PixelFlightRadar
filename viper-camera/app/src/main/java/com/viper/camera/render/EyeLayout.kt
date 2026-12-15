@@ -49,12 +49,33 @@ object EyeLayout {
             val hw = (x1 - x0) / (2f * zoom); val hh = (y1 - y0) / (2f * zoom)
             x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh
         }
-        // Texture space has y up.
-        val u0 = x0; val u1 = x1; val v0 = 1f - y1; val v1 = 1f - y0
-
         val sw = if (srcW > 0) srcW.toFloat() else 16f
         val sh = if (srcH > 0) srcH.toFloat() else 9f
-        val aspect = (sw * (x1 - x0)) / (sh * (y1 - y0))
+        var aspect = (sw * (x1 - x0)) / (sh * (y1 - y0))
+
+        // Fill: trim the picture evenly on its long sides until it has the same shape as the
+        // area it goes in (the whole screen, or each eye's half / chosen width × screen height).
+        if (s.fill) {
+            val winW = when {
+                s.mode == DisplayMode.SINGLE -> w
+                s.imageWidthMm > 0f -> s.imageWidthMm * pxPerMm
+                else -> w / 2f
+            }
+            val target = winW / h
+            if (aspect > target) {
+                val keep = (x1 - x0) * target / aspect
+                val cx = (x0 + x1) / 2f
+                x0 = cx - keep / 2f; x1 = cx + keep / 2f
+            } else if (aspect < target) {
+                val keep = (y1 - y0) * aspect / target
+                val cy = (y0 + y1) / 2f
+                y0 = cy - keep / 2f; y1 = cy + keep / 2f
+            }
+            aspect = target
+        }
+
+        // Texture space has y up.
+        val u0 = x0; val u1 = x1; val v0 = 1f - y1; val v1 = 1f - y0
 
         if (s.mode == DisplayMode.SINGLE) {
             val (iw, ih) = fit(w, h, aspect)
@@ -67,8 +88,10 @@ object EyeLayout {
         val half = w / 2f
         var baseW = if (s.imageWidthMm > 0f) s.imageWidthMm * pxPerMm else half
         var baseH = baseW / aspect
-        if (s.imageWidthMm <= 0f && baseH > h) {
-            // "Fill" means the largest picture that fits the half without cropping it.
+        if (s.fill) {
+            baseH = h; baseW = h * aspect
+        } else if (s.imageWidthMm <= 0f && baseH > h) {
+            // Fit: the largest picture that fits the half without trimming it.
             baseH = h; baseW = h * aspect
         }
         val sep = if (s.separationMm > 0f) s.separationMm * pxPerMm else half

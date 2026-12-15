@@ -131,7 +131,7 @@ Use your own keystore if you distribute it.
 
 * **Hold ⚙** (top-right) to open setup. A single tap only shows a hint, so a bump can't
   open it.
-* With a Bluetooth keyboard or remote: **S** or **Menu** toggles setup, **M** cycles layouts.
+* With a Bluetooth keyboard or remote: **S** or **Menu** toggles setup, **M** cycles layouts, **F** toggles Fit/Fill.
 
 ### Setup panel
 
@@ -141,7 +141,7 @@ the real feed. **⇄** moves it to the other half.
 * **USB camera**: status, device, route (Auto / System Camera2 / Direct USB), Reconnect or
   Grant USB access.
 * **Video format**: every resolution × frame rate × encoding the camera reports.
-* **Display**: layout (*Side by side* / *Independent eyes* / *Single*), image width and
+* **Display**: layout (*Side by side* / *Independent eyes* / *Single*), picture fit (*Fit*: whole picture with black bars; *Fill*: fills each eye by trimming the edges), image width and
   separation **in millimetres** (from the screen's reported density), vertical position,
   keep-in-half clipping, crop on each edge, screen brightness, orientation lock, status line.
 * **Left eye / Right eye**: horizontal and vertical offset, scale (Independent layout), mirror,
@@ -164,7 +164,7 @@ Settings save immediately and persist between launches.
 | Check | Result |
 |---|---|
 | Debug and minified release APKs build | ✅ |
-| Unit tests: eyepiece geometry for all three layouts, mm→px, per-eye offsets/scale/flips, clipping, crop, zoom, clamping, default format choice | ✅ 11/11 |
+| Unit tests: eyepiece geometry for all three layouts, Fit/Fill, mm→px, per-eye offsets/scale/flips, clipping, crop, zoom, clamping, default format choice | ✅ 14/14 |
 | Android Lint (incl. API-level checks against minSdk 23, Android 6.0) | ✅ 0 errors |
 | GLSL shaders compiled with the Khronos reference compiler (`glslangValidator`) | ✅ |
 | Release APK requests only `CAMERA`; library storage/audio permissions removed | ✅ |

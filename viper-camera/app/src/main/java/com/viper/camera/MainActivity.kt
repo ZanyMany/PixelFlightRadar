@@ -156,9 +156,10 @@ class MainActivity : Activity(), EyeRenderer.Listener, CaptureController.Ui, Set
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Inside the headset the screen cannot be reached; a paired Bluetooth keyboard or remote
-        // can still open setup (S / Menu) and switch layouts (M).
+        // can still open setup (S / Menu), switch layouts (M) and toggle Fit/Fill (F).
         when (keyCode) {
             KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_MENU -> { if (panel == null) openPanel() else closePanel(); return true }
+            KeyEvent.KEYCODE_F -> { settings.fill = !settings.fill; onSettingsChanged(); return true }
             KeyEvent.KEYCODE_M -> {
                 settings.mode = DisplayMode.values()[(settings.mode.ordinal + 1) % DisplayMode.values().size]
                 onSettingsChanged(); return true
@@ -343,6 +344,7 @@ class MainActivity : Activity(), EyeRenderer.Listener, CaptureController.Ui, Set
         settings.separationMm = fresh.separationMm
         settings.verticalOffsetMm = fresh.verticalOffsetMm
         settings.clipToHalf = fresh.clipToHalf
+        settings.fill = fresh.fill
         settings.left = fresh.left
         settings.right = fresh.right
         settings.crop = fresh.crop

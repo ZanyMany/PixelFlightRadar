@@ -123,4 +123,33 @@ class EyeLayoutTest {
         assertEquals(1280, pickDefaultFormat(slow)!!.width)
         assertEquals(null, pickDefaultFormat(emptyList()))
     }
+
+    @Test fun fillCoversEachHalfByTrimmingTheSides() {
+        // The S7 case: a 1280×800 camera into a 1200×1080 half.
+        val (l, r) = layout(ViperSettings(fill = true), 1280, 800)
+        assertEquals(1200f, l.width, eps); assertEquals(1080f, l.height, eps)
+        assertEquals(0f, l.top, eps); assertEquals(1200f, l.right, eps)
+        assertEquals(1200f, r.left, eps); assertEquals(2400f, r.right, eps)
+        // Keeps the full height, trims the sides evenly to the half's shape.
+        assertEquals(0f, l.v0, eps); assertEquals(1f, l.v1, eps)
+        val keep = (1200f / 1080f) / (1280f / 800f)
+        assertEquals((1f - keep) / 2f, l.u0, 0.001f)
+        assertEquals((1f + keep) / 2f, l.u1, 0.001f)
+        // The picture is not stretched: texture window shape matches the rectangle shape.
+        assertEquals(l.width / l.height, (l.u1 - l.u0) * 1280f / ((l.v1 - l.v0) * 800f), 0.001f)
+    }
+
+    @Test fun fillInSingleModeTrimsTopAndBottomForAWideScreen() {
+        val r = layout(ViperSettings(mode = DisplayMode.SINGLE, fill = true), 1280, 800)[0]
+        assertEquals(2400f, r.width, eps); assertEquals(1080f, r.height, eps)
+        assertEquals(0f, r.u0, eps); assertEquals(1f, r.u1, eps)
+        assertEquals(r.width / r.height, (r.u1 - r.u0) * 1280f / ((r.v1 - r.v0) * 800f), 0.001f)
+    }
+
+    @Test fun fillWorksTogetherWithUserCrop() {
+        val s = ViperSettings(fill = true); s.crop.top = 0.1f
+        val (l, _) = layout(s, 1280, 800)
+        assertEquals(0.9f, l.v1, eps)   // the user's top crop still applies
+        assertEquals(1080f, l.height, eps)
+    }
 }
