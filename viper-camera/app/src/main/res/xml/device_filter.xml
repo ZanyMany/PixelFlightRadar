@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB Video Class devices: class 14 (video) on the device itself, or class 239/2
+     (miscellaneous, interface association), which is how most webcams describe themselves. -->
+<resources>
+    <usb-device class="14" />
+    <usb-device class="239" subclass="2" />
+</resources>
