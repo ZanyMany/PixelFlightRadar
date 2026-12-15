@@ -1355,7 +1355,9 @@ function feedInfo(){if(panel.hidden)return;const s=feedState(),el=$('feedInfo');
    Live: autopilot values only as the aircraft broadcasts them (via the relay's /hex lookup),
    plus the approach estimated from position, track and altitude. Nothing about the flight plan
    is broadcast, so no waypoints are shown for real flights. Simulated flights get a full
-   simulated flight plan and modes, labelled as simulated. */
+   simulated flight plan and modes, labelled as simulated. The approach pages (autopilot block,
+   ILS line, nav display, vertical profile) appear only on approach; otherwise the panel shows a
+   route page: origin and destination, progress, time to go, flight values and a route map. */
 const FDK={el:$('fd'),c:$('fdC'),t:0,pollT:0,busy:false,C:3};
 const FDW=128,FDH=168;
 const[fdLo,fdl]=mkc();fdLo.width=FDW;fdLo.height=FDH;
@@ -1392,6 +1394,9 @@ function fdDraw(now){
  // autopilot block
  let y=21;const row=(l1,v1,l2,v2,c1,c2)=>{T(l1,2,y,lab);R2(v1,62,y,c1||val);if(l2){T(l2,66,y,lab);R2(v2,FDW-3,y,c2||val)}y+=8};
  const app=live?q.app:simApp(q);
+ FDK.c.setAttribute('aria-label',app?'Flight deck: autopilot values and approach':'Flight deck: route, progress and flight values');
+ // not on approach: a route page (where it came from, where it is going, progress) instead of the approach pages
+ if(!app){fdRoute(c,q,n,live,P,{T,R2,hline,lab,val,acc,grn},y);fdBlit();return}
  if(live){
   const m=n&&Array.isArray(n.nav_modes)?n.nav_modes:null;
   const ap=m?(m.includes('autopilot')?'ON':'OFF'):'----';
@@ -1424,17 +1429,87 @@ function fdDraw(now){
   else R2(elev==null?'NO FIELD ELEV':'',FDW-3,y,lab);
   y+=8;T(live?(ils?'APP MODE BROADCAST':'LINED UP - ESTIMATED'):'SIMULATED APPROACH',2,y,lab);
   if(q.spd>40){const s=app.al/q.spd*3600;R2(Math.floor(s/60)+'M'+String(Math.round(s%60)).padStart(2,'0')+'S',FDW-3,y,lab)}y+=8}
- else{T(q.gnd?'ON THE GROUND':'NO APPROACH DETECTED',2,y,lab);y+=8;
-  if(q.o&&q.d){T((live?'ROUTE ':'')+q.o.i+'-'+q.d.i,2,y,val);R2(Math.round(gd([q.lat,q.lon],[q.d.lat,q.d.lon]))+'NM',FDW-3,y,lab);if(live){y+=8;T('ROUTE FROM DATABASE',2,y,lab)}}
-  y+=8;y+=9}
  // navigation display and vertical profile
  const top=Math.max(y+2,FDH-64);
  fdND(c,q,app,n,2,top,62,FDH-2,P);fdVP(c,q,app,n,66,top,FDW-2,FDH-2,P);
- // blit with LED dots
+ fdBlit()}
+// copy the low-res screen to the canvas, masked to LED dots
+function fdBlit(){
  const d=FDK.c.width/FDW,k2=d+'|'+S.pal;if(fdPatK!==k2){fdPatK=k2;const pc=document.createElement('canvas');const s=Math.max(2,Math.round(d));pc.width=pc.height=s;const g=pc.getContext('2d');g.fillStyle='#fff';g.beginPath();g.arc(s/2,s/2,s*.42,0,6.2832);g.fill();fdPat=fdx.createPattern(pc,'repeat')}
  fdx.setTransform(1,0,0,1,0,0);fdx.globalCompositeOperation='source-over';fdx.imageSmoothingEnabled=false;fdx.clearRect(0,0,FDK.c.width,FDK.c.height);fdx.drawImage(fdLo,0,0,FDK.c.width,FDK.c.height);
  if(d>=2.5){fdx.globalCompositeOperation='destination-in';fdx.fillStyle=fdPat;fdx.fillRect(0,0,FDK.c.width,FDK.c.height);fdx.globalCompositeOperation='source-over'}
 }
+// route page: origin and destination, progress, time to go, flight values and a small route map
+function fdRoute(c,q,n,live,P,U,y){
+ const{T,R2,hline,lab,val,acc,grn}=U,pos=[q.lat,q.lon],o=q.o,d=q.d;
+ const row=(l1,v1,l2,v2)=>{T(l1,2,y,lab);R2(v1,62,y,val);if(l2){T(l2,66,y,lab);R2(v2,FDW-3,y,val)}y+=8};
+ const clip=(s,k)=>{s=String(s||'').toUpperCase().replace(/[^A-Z0-9 \-\/.]/g,'').trim();return s.length>k?s.slice(0,k-1).trim()+'.':s};
+ if(o&&d){
+  T('FROM',2,y,lab);R2('TO',FDW-3,y,lab);y+=7;
+  T(o.i,2,y,val,true);R2(d.i,FDW-3,y,val,true);
+  const ax=2+tw(o.i,true)+5,bx=FDW-3-tw(d.i,true)-5;c.fillStyle=lab;for(let x=ax;x<bx-2;x+=2)c.fillRect(x,y+3,1,1);
+  c.fillStyle=acc;c.fillRect(bx-2,y+1,1,5);c.fillRect(bx-1,y+2,1,3);c.fillRect(bx,y+3,1,1);y+=9;
+  T(clip(o.c||o.n,15),2,y,lab);R2(clip(d.c||d.n,15),FDW-3,y,lab);y+=8;
+  const tot=gd([o.lat,o.lon],[d.lat,d.lon]),rem=Math.min(tot,gd(pos,[d.lat,d.lon])),f=tot>0?clamp(1-rem/tot,0,1):0;
+  // progress bar
+  const bx0=2,bx1=FDW-3,px=Math.round(bx0+(bx1-bx0)*f);
+  c.fillStyle=acc;for(let x=bx0;x<=px;x++)c.fillRect(x,y+2,1,1);c.fillStyle=lab;for(let x=px+2;x<=bx1;x+=2)c.fillRect(x,y+2,1,1);
+  c.fillStyle=val;c.fillRect(bx0,y,1,5);c.fillRect(bx1,y,1,5);c.fillStyle=rgb(P.sel);c.fillRect(px,y,1,5);c.fillRect(px-1,y+1,3,3);y+=8;
+  row('FLOWN',Math.round(tot-rem)+'NM','TO GO',Math.round(rem)+'NM');
+  let ete='----',eta='----';
+  if(!q.gnd&&q.ph!=='out'&&q.spd>60){const s=rem/q.spd*3600;ete=s<3600?Math.round(s/60)+'M':Math.floor(s/3600)+'H'+String(Math.floor(s%3600/60)).padStart(2,'0');
+   const t=new Date(Date.now()+s*1000),u=S.clock==='utc',p2=v=>String(v).padStart(2,'0');eta=u?p2(t.getUTCHours())+':'+p2(t.getUTCMinutes())+'Z':p2(t.getHours())+':'+p2(t.getMinutes())}
+  else if(q.ph==='out'||(q.gnd&&rem<5))ete='ARRIVED';
+  row('ETE',ete,'ETA',eta);
+  if(live){T('ROUTE FROM DATABASE',2,y,lab);y+=8}
+ }else{
+  T('ROUTE',2,y,lab);y+=7;T(live?'NOT BROADCAST':'NO ROUTE',2,y,val,true);y+=9;
+  T(live?'NO ROUTE ON FILE FOR':'',2,y,lab);y+=8;if(live){T('THIS CALLSIGN',2,y,lab);y+=8}
+ }
+ hline(y+1);y+=4;
+ // flight values
+ const gp=q.gp,ph=live?(q.gnd?(gp==='to'?'TAKEOFF':gp==='ldg'?'LANDING':gp==='taxi'?'TAXI':'PARKED'):q.vs==='clb'?'CLIMB':q.vs==='dsc'?'DESCENT':'CRUISE')
+  :(q.ph==='hold'?'TAXI':q.ph==='roll'?'TAKEOFF':q.ph==='out'?'LANDED':q.vs==='clb'?'CLIMB':q.vs==='dsc'?'DESCENT':'CRUISE');
+ T('PHASE',2,y,lab);T(ph,26,y,ph==='CLIMB'||ph==='TAKEOFF'?grn:ph==='DESCENT'||ph==='LANDING'?acc:val);R2('TRK '+pad3(q.h),FDW-3,y,val);y+=8;
+ const fl=q.alt>=18000?'FL'+String(Math.round(q.alt/100)).padStart(3,'0'):String(Math.round(q.alt/10)*10);
+ row('ALT',q.gnd||q.ph==='hold'||q.ph==='out'?'GND':fl,'GS',String(Math.round(q.spd)));
+ const vs=q.gnd?'0':live?fdNum(q.base&&q.base.rate,v=>(v>0?'+':'')+Math.round(v/50)*50):q.vs==='clb'?'+1800':q.vs==='dsc'?'-1500':'0';
+ if(live)row('V/S',vs,'SEL ALT',fdNum(n&&n.nav_altitude_mcp));
+ else row('V/S',vs,'CRZ',q.cr?'FL'+String(Math.round(q.cr/100)).padStart(3,'0'):'----');
+ // map: the great circle from origin to destination with the aircraft on it; without a route, the nav display
+ const top=Math.min(y+3,FDH-50);
+ if(o&&d)fdMap(c,q,2,top,FDW-2,FDH-2,P);else fdND(c,q,null,n,2,top,FDW-2,FDH-2,P);
+}
+// small north-up route map (azimuthal around the route's midpoint)
+function fdMap(c,q,x0,y0,x1,y1,P){
+ c.save();c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();
+ c.fillStyle=rgb(P.ring,1.2);for(let x=x0;x<x1;x+=2){c.fillRect(x,y0,1,1);c.fillRect(x,y1-1,1,1)}for(let y=y0;y<y1;y+=2){c.fillRect(x0,y,1,1);c.fillRect(x1-1,y,1,1)}
+ const o=[q.o.lat,q.o.lon],d=[q.d.lat,q.d.lon],me=[q.lat,q.lon],m=inter(o,d,.5);
+ const pr=p=>{const r=gd(m,p),b=gb(m,p)*D2R;return[Math.sin(b)*r,-Math.cos(b)*r]};
+ const N=48,pts=[];for(let i=0;i<=N;i++)pts.push(pr(inter(o,d,i/N)));const pm=pr(me);
+ let mnx=1e9,mny=1e9,mxx=-1e9,mxy=-1e9;for(const[a,b]of[...pts,pm]){mnx=Math.min(mnx,a);mxx=Math.max(mxx,a);mny=Math.min(mny,b);mxy=Math.max(mxy,b)}
+ const pad=10,sc=Math.min((x1-x0-2*pad)/Math.max(1,mxx-mnx),(y1-y0-2*pad)/Math.max(1,mxy-mny));
+ const cx=(x0+x1)/2-(mnx+mxx)/2*sc,cy=(y0+y1)/2-(mny+mxy)/2*sc,S2=p=>[cx+p[0]*sc,cy+p[1]*sc];
+ const tot=gd(o,d),f=tot>0?clamp(1-gd(me,d)/tot,0,1):0,acc=P.fpl?rgb(P.fpl):rgb(P.arr);
+ // flown part solid and dim, remaining part dotted in the flight plan colour
+ let k=0;for(let i=0;i<N;i++){const a=S2(pts[i]),b=S2(pts[i+1]),L=Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1]));
+  for(let s=0;s<L;s+=1,k++){const t=(i+s/L)/N,x=a[0]+(b[0]-a[0])*s/L,y=a[1]+(b[1]-a[1])*s/L;
+   if(t<f){c.fillStyle=rgb(P.txt,.45);c.fillRect(Math.round(x),Math.round(y),1,1)}else if(k%2===0){c.fillStyle=acc;c.fillRect(Math.round(x),Math.round(y),1,1)}}}
+ // recent trail
+ const tr=q.live?q.hist:q.trail;if(tr){c.fillStyle=rgb(P.txt,.6);for(const p of tr.slice(-40)){const[x,y]=S2(pr([p[1],p[2]]));c.fillRect(Math.round(x),Math.round(y),1,1)}}
+ // airports with their codes
+ const[qx,qy]=S2(pm),[ox,oy]=S2(pts[0]),[dx,dy]=S2(pts[N]),side=Math.abs(dy-oy)>Math.abs(dx-ox)*1.5;
+ // codes beside the diamond on a north-south route, above or below it otherwise, away from the aircraft
+ const lbl=(p,code,col)=>{const[x,y]=S2(p);diamond(c,x,y,2,col,1);c.globalAlpha=1;const w=tw(code),near=Math.hypot(qx-x,qy-y)<10;let lx,ly;
+  if(side){const r=near?qx<x:x<(x0+x1)/2;lx=r?Math.round(x)+5:Math.round(x)-5-w;ly=Math.round(y)-2}
+  else{const up=near?qy>y:y>(y0+y1)/2;lx=Math.round(x-w/2);ly=up?Math.round(y)-9:Math.round(y)+4}
+  c.fillStyle=col;txt(c,code,clamp(lx,x0+2,x1-2-w),clamp(ly,y0+2,y1-7))};
+ lbl(pts[0],q.o.i,rgb(P.txt,.75));lbl(pts[N],q.d.i,acc);
+ // own aircraft, pointing along its track (map is north up)
+ const[x,y]=S2(pm),r=q.h*D2R,sx=Math.sin(r),sy=-Math.cos(r);c.fillStyle=rgb(P.sel);
+ for(let i=-2;i<=3;i++)c.fillRect(Math.round(x+sx*i),Math.round(y+sy*i),1,1);
+ for(let i=-2;i<=2;i++)c.fillRect(Math.round(x-sy*i),Math.round(y+sx*i),1,1);
+ c.restore()}
 // height above or below a 3 degree path to the threshold (crossing it at 50 ft); needs field elevation
 function fdDev(q,app,n){const e=app.R.A.e;if(e==null||q.gnd)return null;const qnh=n&&+n.nav_qnh;
  const h=q.alt+(qnh>900&&qnh<1100?(qnh-1013.25)*27.3:0)-e;return h-(app.al*318.4+50)}
