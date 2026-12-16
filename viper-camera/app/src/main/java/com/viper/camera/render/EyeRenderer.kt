@@ -9,6 +9,7 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.view.Surface
+import com.viper.camera.NightTint
 import com.viper.camera.ViperSettings
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -176,6 +177,9 @@ class EyeRenderer(
         GLES20.glUniform1f(p.uSaturation, d.saturation)
         GLES20.glUniform1f(p.uSharp, d.sharpness)
         GLES20.glUniform2f(p.uTexel, 1f / srcW, 1f / srcH)
+        GLES20.glUniform3f(p.uTint, d.tint.r, d.tint.g, d.tint.b)
+        GLES20.glUniform1f(p.uTintAmt, if (d.tint == NightTint.OFF) 0f else d.tintStrength.coerceIn(0f, 1f))
+        GLES20.glUniform1f(p.uVignette, d.vignette.coerceIn(0f, 1f))
         GLES20.glEnableVertexAttribArray(p.aPos)
         GLES20.glVertexAttribPointer(p.aPos, 2, GLES20.GL_FLOAT, false, 0, quad)
 
@@ -190,6 +194,7 @@ class EyeRenderer(
                 r.right / w * 2f - 1f, 1f - r.top / h * 2f)
             GLES20.glUniform4f(p.uSrc, r.u0, r.v0, r.u1, r.v1)
             GLES20.glUniform2f(p.uFlip, if (r.flipH) 1f else 0f, if (r.flipV) 1f else 0f)
+            GLES20.glUniform1f(p.uEyeAspect, if (r.height > 0f) r.width / r.height else 1f)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
         GLES20.glDisableVertexAttribArray(p.aPos)

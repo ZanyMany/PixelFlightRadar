@@ -156,9 +156,14 @@ class MainActivity : Activity(), EyeRenderer.Listener, CaptureController.Ui, Set
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Inside the headset the screen cannot be reached; a paired Bluetooth keyboard or remote
-        // can still open setup (S / Menu), switch layouts (M) and toggle Fit/Fill (F).
+        // can still open setup (S / Menu), switch layouts (M), toggle Fit/Fill (F) and cycle tints (T).
         when (keyCode) {
             KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_MENU -> { if (panel == null) openPanel() else closePanel(); return true }
+            KeyEvent.KEYCODE_T -> {
+                val d = settings.digital
+                d.tint = NightTint.values()[(d.tint.ordinal + 1) % NightTint.values().size]
+                onSettingsChanged(); return true
+            }
             KeyEvent.KEYCODE_F -> { settings.fill = !settings.fill; onSettingsChanged(); return true }
             KeyEvent.KEYCODE_M -> {
                 settings.mode = DisplayMode.values()[(settings.mode.ordinal + 1) % DisplayMode.values().size]

@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.viper.camera.DisplayMode
 import com.viper.camera.EyeSettings
+import com.viper.camera.NightTint
 import com.viper.camera.ScreenOrientation
 import com.viper.camera.ViperSettings
 import com.viper.camera.capture.ActiveRoute
@@ -73,6 +74,7 @@ class SetupPanel(
         body.addView(ctx.sectionHeader("CAMERA HARDWARE", "Sent to the camera itself. Only controls this camera reports are shown."))
         body.addView(hardwareBox)
         buildDigital()
+        buildNightLook()
         body.addView(ctx.sectionHeader("RESET"))
         body.addView(ctx.buttonRow(
             ctx.button("Reset display & digital") { actions.onResetAll() },
@@ -306,6 +308,24 @@ class SetupPanel(
             b.set(0f); c.set(1f); s.set(1f); sh.set(0f); z.set(1f)
             actions.onSettingsChanged()
         }))
+    }
+
+    private fun buildNightLook() {
+        body.addView(ctx.sectionHeader("NIGHT VISION LOOK", "Phosphor colour and tube view, drawn in the same GPU pass. No extra latency."))
+        val d = settings.digital
+        val strength = SliderRow(ctx, "Tint strength", 0f, 1f, 100, d.tintStrength, { "${(it * 100).roundToInt()} %" }) {
+            d.tintStrength = it; actions.onSettingsChanged()
+        }
+        val tint = ChoiceRow(ctx, "Tint", NightTint.values().map { it.label }, d.tint.ordinal) { i ->
+            d.tint = NightTint.values()[i]
+            strength.setEnabled(d.tint != NightTint.OFF)
+            actions.onSettingsChanged()
+        }
+        strength.setEnabled(d.tint != NightTint.OFF)
+        val vig = SliderRow(ctx, "Tube vignette (round eyepiece)", 0f, 1f, 100, d.vignette,
+            { if (it <= 0.001f) "off" else "${(it * 100).roundToInt()} %" }) { d.vignette = it; actions.onSettingsChanged() }
+        listOf(tint.view, strength.view, vig.view).forEach(body::addView)
+        body.addView(ctx.text("Red keeps your eyes dark-adapted. Green is the classic NVG look; white phosphor is the modern one.", 10f, Palette.TEXT_DIM))
     }
 
     companion object {

@@ -131,7 +131,7 @@ Use your own keystore if you distribute it.
 
 * **Hold ⚙** (top-right) to open setup. A single tap only shows a hint, so a bump can't
   open it.
-* With a Bluetooth keyboard or remote: **S** or **Menu** toggles setup, **M** cycles layouts, **F** toggles Fit/Fill.
+* With a Bluetooth keyboard or remote: **S** or **Menu** toggles setup, **M** cycles layouts, **F** toggles Fit/Fill, **T** cycles tints.
 
 ### Setup panel
 
@@ -150,6 +150,7 @@ the real feed. **⇄** moves it to the other half.
   shown, so the list varies by camera: exposure (auto/manual), gain, brightness, contrast,
   saturation, sharpness, gamma, backlight, white balance (auto/manual), focus (auto/manual),
   zoom, anti-flicker. Values are remembered per camera model.
+* **Night vision look**: phosphor tint (green, white, amber, red, black & white) with a strength slider, and a round "tube" vignette. Same GPU pass, no added latency.
 * **Digital image**: done by *this app* on the GPU and available with every camera:
   brightness, contrast, saturation, sharpness, digital zoom.
 

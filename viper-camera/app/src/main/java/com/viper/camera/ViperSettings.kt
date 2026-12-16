@@ -34,6 +34,16 @@ data class Crop(
     var bottom: Float = 0f,
 )
 
+/** Night-vision phosphor colours. The picture becomes monochrome in this colour. */
+enum class NightTint(val label: String, val r: Float, val g: Float, val b: Float) {
+    OFF("Off (camera colours)", 1f, 1f, 1f),
+    GREEN("Green phosphor", 0.25f, 1f, 0.30f),
+    WHITE("White phosphor", 0.85f, 0.95f, 1f),
+    AMBER("Amber", 1f, 0.62f, 0.12f),
+    RED("Red (keeps night vision)", 1f, 0.10f, 0.06f),
+    MONO("Black & white", 1f, 1f, 1f),
+}
+
 /** Image adjustments done on the GPU by this app (as opposed to settings sent to the camera). */
 data class DigitalAdjust(
     var brightness: Float = 0f,   // -0.5 .. 0.5 added
@@ -41,6 +51,9 @@ data class DigitalAdjust(
     var saturation: Float = 1f,   // 0 (grey) .. 2
     var sharpness: Float = 0f,    // 0 (off) .. 2
     var zoom: Float = 1f,         // 1 .. 4, crops the centre
+    var tint: NightTint = NightTint.OFF,
+    var tintStrength: Float = 1f, // 0 .. 1, blend between camera colours and the tint
+    var vignette: Float = 0f,     // 0 (off) .. 1 (round tube view, black outside)
 ) {
     val isNeutralColour: Boolean
         get() = brightness == 0f && contrast == 1f && saturation == 1f
@@ -89,6 +102,9 @@ data class ViperSettings(
             putFloat("dig.saturation", digital.saturation)
             putFloat("dig.sharpness", digital.sharpness)
             putFloat("dig.zoom", digital.zoom)
+            putString("dig.tint", digital.tint.name)
+            putFloat("dig.tintStrength", digital.tintStrength)
+            putFloat("dig.vignette", digital.vignette)
             putBoolean("showHud", showHud)
             putFloat("screenBrightness", screenBrightness)
             putString("orientation", orientation.name)
@@ -121,6 +137,9 @@ data class ViperSettings(
                 digital = DigitalAdjust(
                     p.getFloat("dig.brightness", 0f), p.getFloat("dig.contrast", 1f),
                     p.getFloat("dig.saturation", 1f), p.getFloat("dig.sharpness", 0f), p.getFloat("dig.zoom", 1f),
+                    tint = enumOr(p.getString("dig.tint", null), NightTint.OFF),
+                    tintStrength = p.getFloat("dig.tintStrength", 1f),
+                    vignette = p.getFloat("dig.vignette", 0f),
                 ),
                 showHud = p.getBoolean("showHud", d.showHud),
                 screenBrightness = p.getFloat("screenBrightness", d.screenBrightness),

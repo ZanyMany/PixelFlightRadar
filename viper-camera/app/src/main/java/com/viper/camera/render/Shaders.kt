@@ -19,7 +19,9 @@ uniform vec4 uSrc;            // texture window: u0, v0, u1, v1
 uniform vec2 uFlip;           // 1.0 to mirror that axis
 uniform mat4 uST;             // SurfaceTexture transform
 varying vec2 vUv;
+varying vec2 vLocal;          // position inside the eye rectangle, 0..1
 void main() {
+    vLocal = aPos;
     gl_Position = vec4(mix(uRect.xy, uRect.zw, aPos), 0.0, 1.0);
     vec2 d = mix(aPos, vec2(1.0) - aPos, uFlip);
     vec2 s = mix(uSrc.xy, uSrc.zw, d);
@@ -36,7 +38,12 @@ uniform float uContrast;
 uniform float uSaturation;
 uniform float uSharp;
 uniform vec2 uTexel;
+uniform vec3 uTint;           // phosphor colour
+uniform float uTintAmt;       // 0 = camera colours, 1 = fully tinted
+uniform float uVignette;      // 0 = off, 1 = round tube view
+uniform float uEyeAspect;     // eye rectangle width / height
 varying vec2 vUv;
+varying vec2 vLocal;
 void main() {
     vec3 c = texture2D(uTex, vUv).rgb;
 """
@@ -53,6 +60,13 @@ void main() {
     c = (c - 0.5) * uContrast + 0.5 + uBrightness;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(l), c, uSaturation);
+    c = clamp(c, 0.0, 1.0);
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(c, uTint * lum, uTintAmt);
+    // Round eyepiece: distance from the centre relative to the largest circle that fits.
+    vec2 p = (vLocal - 0.5) * vec2(uEyeAspect, 1.0);
+    float r = length(p) / (0.5 * min(uEyeAspect, 1.0));
+    c *= 1.0 - uVignette * smoothstep(0.7, 1.0, r);
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
@@ -73,6 +87,10 @@ void main() {
         val uSaturation = GLES20.glGetUniformLocation(id, "uSaturation")
         val uSharp = GLES20.glGetUniformLocation(id, "uSharp")
         val uTexel = GLES20.glGetUniformLocation(id, "uTexel")
+        val uTint = GLES20.glGetUniformLocation(id, "uTint")
+        val uTintAmt = GLES20.glGetUniformLocation(id, "uTintAmt")
+        val uVignette = GLES20.glGetUniformLocation(id, "uVignette")
+        val uEyeAspect = GLES20.glGetUniformLocation(id, "uEyeAspect")
     }
 
     fun createOesTexture(): Int {
