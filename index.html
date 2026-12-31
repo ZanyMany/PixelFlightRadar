@@ -198,6 +198,7 @@ input[type=range]{width:100%;margin-top:6px;accent-color:var(--c);height:28px}
     <div id="optsA"></div>
     <div class="acts" style="margin-top:0"><button id="fs" class="btn">Full screen</button><button id="keysB" class="btn">Keyboard shortcuts</button></div>
     <div class="about">Live positions: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, published about once a minute by a GitHub Action, or every few seconds for the area in view when a relay is set up. Approaches and departures are estimated from position and track. Routes, where shown for live aircraft, come from the <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a> callsign database and may be wrong. Map: Natural Earth. Airports and runways: OurAirports. Airport diagrams and buildings: <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Terrain: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen; SRTM, GMTED2010, ETOPO1 and others).</div>
+    <div class="about">Want a plain map with filters? Open the <a href="tracker.html">Flight Tracker</a>.</div>
     <div class="about" id="ver"></div>
   </div>
 </div>
@@ -228,7 +229,7 @@ const PAL={
 
 /* ================= settings ================= */
 // Build identifier shown in Settings › Ambient. Bump on each release.
-const VERSION='2.8.0',BUILD='2026-12-12';
+const VERSION='2.9.0',BUILD='2026-12-31';
 const KEY='pixel-radar-gh';
 const DEF={mode:'live',pal:'fd',dot:2.5,traffic:'calm',pace:2,labels:1,routes:1,tour:0,pins:['JFK'],cam:null,
  bright:1,glow:1,detail:1,trail:2,crt:0,anim:1,ambient:0,autohide:1,tourMin:6,clock:'24',last:null,relay:'',fd:1,palv:2,planes:1,terr:1};

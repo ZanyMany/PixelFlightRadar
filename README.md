@@ -102,3 +102,27 @@ Download these Natural Earth GeoJSON files into one folder: `ne_110m_land`, `ne_
 ## Credits
 
 Aircraft data: [adsb.lol](https://adsb.lol) (ODbL) and [adsb.fi](https://adsb.fi). Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data). Map: [Natural Earth](https://www.naturalearthdata.com) (public domain). Airports and runways: [OurAirports](https://ourairports.com) (public domain). Airport diagrams and buildings: [Overture Maps Foundation](https://overturemaps.org) (ODbL), including © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; SRTM, GMTED2010, ETOPO1 and other sources).
+
+## Flight Tracker (tracker.html)
+
+A plain, practical live map alongside the LED radar: open `tracker.html` (linked from the
+radar's settings). It uses the same free relay and data, and has no premium tiers.
+
+- **Filters:** callsign, airline (ICAO prefix), aircraft type, registration and squawk (comma
+  lists, `*` wildcards); route From/To (IATA); altitude and speed ranges; climbing, level or
+  descending; airborne or on ground; category (airliners, heavy, regional, light, helicopters,
+  gliders, drones, ground vehicles); military only or no military; emergencies only; and
+  aircraft within N nm of an airport (click an airport on the map). Non-matching aircraft can be
+  hidden or dimmed. Filters are remembered, and **Copy link** shares the view and the filters.
+- **List** of the matching aircraft in view, sortable by any column.
+- **Aircraft panel:** everything the aircraft broadcasts (altitude, speeds, squawk, selected
+  altitude and heading, QNH, wind, temperature when sent), its trail, and its route with a
+  dashed great-circle line to the destination when the route is known.
+- Colour by altitude or category, labels off/callsign/+altitude, trails for all, and dark,
+  light, street or satellite maps (CARTO, OpenStreetMap, Esri).
+
+Routes come from the VRS standing-data callsign database through the minute-by-minute
+snapshot, and are only kept when they agree with the aircraft's position. Aircraft without
+a known route never match a From/To filter.
+
+Keyboard: `F` filters, `L` list, `/` search, `Esc` deselect.

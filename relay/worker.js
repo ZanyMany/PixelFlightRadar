@@ -6,7 +6,8 @@
 //
 //   GET /point/<lat>/<lon>/<radius_nm>   radius 5–250 nm
 //   -> {"now": <unix s>, "src": "adsb.lol", "ac": [[hex, callsign, type, reg, lat, lon,
-//        alt_ft (-1 = ground), gs_kt, track, vrate_fpm, position_time, category, "", emergency], ...]}
+//        alt_ft (-1 = ground), gs_kt, track, vrate_fpm, position_time, category, "", emergency,
+//        squawk, flags], ...]}   flags: 1 military, 2 position from MLAT, 4 from TIS-B
 //
 //   GET /hex/<icao hex>   everything one aircraft broadcasts that the flight-deck panel shows:
 //   {"now", "src", "a": {hex, flight, t, r, lat, lon, alt_baro, alt_geom, gs, ias, tas, mach,
@@ -27,7 +28,7 @@ const HEX_UPSTREAMS = [
 ];
 const NAV_FIELDS = ["hex", "flight", "t", "r", "lat", "lon", "alt_baro", "alt_geom", "gs", "ias", "tas", "mach",
   "track", "true_heading", "mag_heading", "baro_rate", "geom_rate", "roll", "nav_modes", "nav_altitude_mcp",
-  "nav_altitude_fms", "nav_heading", "nav_qnh", "wd", "ws", "oat", "squawk", "category", "emergency", "seen_pos"];
+  "nav_altitude_fms", "nav_heading", "nav_qnh", "wd", "ws", "oat", "squawk", "category", "emergency", "seen_pos", "dbFlags"];
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 
 function compact(data, src) {
@@ -45,6 +46,8 @@ function compact(data, src) {
       r(a.lat, 5), r(a.lon, 5), alt, r(a.gs, 0), r(a.track ?? a.true_heading, 1),
       Math.round(a.baro_rate ?? a.geom_rate ?? 0), +(now - seen).toFixed(1), a.category || "", "",
       a.emergency && a.emergency !== "none" ? a.emergency : "",
+      a.squawk || "",
+      ((a.dbFlags & 1) ? 1 : 0) | (a.mlat && a.mlat.includes("lat") ? 2 : 0) | (a.tisb && a.tisb.includes("lat") ? 4 : 0),
     ]);
   }
   return JSON.stringify({ now: +now.toFixed(1), src, ac: rows });
@@ -67,7 +70,8 @@ export default {
     const headers = { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" };
     if (hit) return new Response(hit.body, { headers: { ...headers, "X-Relay-Cache": "hit" } });
 
-    for (const { src, url } of UPSTREAMS) {
+    // both free feeds sometimes turn a request away for a moment: go round them twice
+    for (const { src, url } of [...UPSTREAMS, ...UPSTREAMS]) {
       try {
         const res = await fetch(url(la, lo, rad), { headers: { "User-Agent": "pixel-flight-radar-relay" } });
         if (!res.ok) continue;
